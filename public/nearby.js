@@ -5,7 +5,11 @@
   const content = document.getElementById('nearby-content');
   const mapElement = document.getElementById('nearby-map');
   const list = document.getElementById('nearby-list');
-  const endpoint = window.SWEET_TREAT_OVERPASS_URL || 'https://overpass-api.de/api/interpreter';
+  const endpoints = [...new Set([
+    window.SWEET_TREAT_OVERPASS_URL,
+    'https://overpass.kumi.systems/api/interpreter',
+    'https://overpass-api.de/api/interpreter'
+  ].filter(Boolean))];
   let map;
   let markers;
   let priceSlots = [];
@@ -106,6 +110,26 @@
     return new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }));
   }
 
+  async function fetchShops(query) {
+    let rateLimited = false;
+    for (const endpoint of endpoints) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 30000);
+      try {
+        const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body: new URLSearchParams({ data: query }), signal: controller.signal });
+        if (response.status === 429) rateLimited = true;
+        if (!response.ok) continue;
+        const data = await response.json();
+        if (Array.isArray(data.elements)) return data.elements;
+      } catch {
+        // Try the next service if this one is unreachable or returns invalid data.
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    throw new Error(rateLimited ? 'rate-limit' : 'network');
+  }
+
   // App updates each card as its independent price lookup completes.
   window.updateNearbyPrice = (index, result = {}) => {
     const slot = priceSlots[index];
@@ -144,24 +168,15 @@
       if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error('invalid-location');
       status.textContent = 'Looking for nearby shops…';
       const query = `[out:json][timeout:25];nwr["shop"~"^(confectionery|chocolate|supermarket|convenience|grocery)$"](around:5000,${lat},${lon});out center tags;`;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 30000);
-      let shops;
-      try {
-        const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body: new URLSearchParams({ data: query }), signal: controller.signal });
-        if (response.status === 429) throw new Error('rate-limit');
-        if (!response.ok) throw new Error('network');
-        const data = await response.json();
-        if (!Array.isArray(data.elements)) throw new Error('network');
-        shops = data.elements.map(element => {
+      const elements = await fetchShops(query);
+      const shops = elements.map(element => {
           const shopLat = element.lat ?? element.center?.lat;
           const shopLon = element.lon ?? element.center?.lon;
           if (typeof shopLat !== 'number' || typeof shopLon !== 'number' || !Number.isFinite(shopLat) || !Number.isFinite(shopLon) || Math.abs(shopLat) > 90 || Math.abs(shopLon) > 180) return null;
           const name = typeof element.tags?.name === 'string' ? element.tags.name.trim() : '';
           if (!name) return null;
           return { name, type: (typeof element.tags?.shop === 'string' ? element.tags.shop : 'shop').replace(/_/g, ' '), lat: shopLat, lon: shopLon, distance: distanceMiles(lat, lon, shopLat, shopLon), website: safeWebsite(element.tags?.website || element.tags?.['contact:website']) };
-        }).filter(Boolean).sort((a, b) => a.distance - b.distance).slice(0, 40);
-      } finally { clearTimeout(timer); }
+      }).filter(Boolean).sort((a, b) => a.distance - b.distance).slice(0, 40);
       const mapReady = showShops(shops, lat, lon);
       status.textContent = shops.length ? `Found ${shops.length} possible ${shops.length === 1 ? 'shop' : 'shops'} nearby (up to 40). Price searches may take time and use API requests. Stock is not verified.` : 'No named shops found within 5 km. Map data may be incomplete.';
       if (!mapReady && shops.length) status.textContent += ' The map could not load, but the shop list is available.';
