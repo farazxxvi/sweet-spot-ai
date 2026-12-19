@@ -8,6 +8,22 @@
   let map;
   let markers;
   let priceSlots = [];
+  let shopCards = [];
+
+  function majorShop(shop) {
+    const name = shop.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const chains = ['walmart', 'target', 'costco', 'sams club', 'sam s club', 'whole foods', 'trader joes', 'trader joe s', 'shoprite', 'stop shop', 'stop and shop', 'aldi', 'lidl', 'kroger', 'publix', 'wegmans', 'safeway', 'albertsons', 'food lion', 'giant', 'giant eagle', 'h mart', 'acme', 'king kullen', 'cvs', 'walgreens'];
+    return ['supermarket', 'department store', 'wholesale'].includes(shop.type) || chains.some(chain => name === chain || name.startsWith(chain + ' '));
+  }
+
+  function compareShops(a, b) {
+    return Number(b.hasPrice) - Number(a.hasPrice) || Number(majorShop(b.shop)) - Number(majorShop(a.shop))
+      || a.shop.distance - b.shop.distance || a.shop.name.localeCompare(b.shop.name);
+  }
+
+  function reorderShops() {
+    for (const item of [...shopCards].sort(compareShops)) list.append(item.card);
+  }
 
   function distanceMiles(aLat, aLon, bLat, bLon) {
     const radians = degrees => degrees * Math.PI / 180;
@@ -55,6 +71,7 @@
   function showShops(shops, lat, lon) {
     list.replaceChildren();
     priceSlots = [];
+    shopCards = [];
     let mapReady = setupMap();
     try {
       if (mapReady) {
@@ -80,18 +97,15 @@
       price.setAttribute('aria-live', 'polite');
       price.textContent = 'Waiting to search for a price…';
       priceSlots.push(price);
+      shopCards.push({ shop, card, marker: null, hasPrice: false });
       const controls = document.createElement('div');
       controls.className = 'nearby-actions';
       controls.append(externalLink('Directions ↗', `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${shop.lat},${shop.lon}`)}`));
       if (shop.website) controls.append(externalLink('Website ↗', shop.website));
       card.append(heading, detail, price, controls);
       list.append(card);
-      if (mapReady) {
-        const popup = document.createElement('strong');
-        popup.textContent = shop.name;
-        L.marker([shop.lat, shop.lon]).bindPopup(popup).addTo(markers);
-      }
     });
+    reorderShops();
     if (!shops.length) {
       const empty = document.createElement('p');
       empty.className = 'empty';
@@ -136,7 +150,21 @@
   // App updates each card as its independent price lookup completes.
   window.updateNearbyPrice = (index, result = {}) => {
     const slot = priceSlots[index];
-    if (!slot) return;
+    const entry = shopCards[index];
+    if (!slot || !entry) return;
+    const hasPrice = result.hasPrice === true;
+    if (hasPrice !== entry.hasPrice) {
+      entry.hasPrice = hasPrice;
+      if (markers && entry.marker) { markers.removeLayer(entry.marker); entry.marker = null; }
+      if (hasPrice && markers && window.L) {
+        try {
+          const popup = document.createElement('strong');
+          popup.textContent = entry.shop.name;
+          entry.marker = L.marker([entry.shop.lat, entry.shop.lon]).bindPopup(popup).addTo(markers);
+        } catch { entry.marker = null; }
+      }
+      reorderShops();
+    }
     slot.replaceChildren();
     const message = document.createElement('span');
     message.textContent = typeof result.text === 'string' ? result.text : 'Price unavailable.';
@@ -158,6 +186,7 @@
     list.replaceChildren();
     if (markers) markers.clearLayers();
     priceSlots = [];
+    shopCards = [];
     if (!window.isSecureContext || !navigator.geolocation) {
       const message = 'Location needs a secure HTTPS site and a browser that supports location.';
       status.textContent = message;
@@ -170,7 +199,7 @@
       const lon = position.coords?.longitude;
       if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error('invalid-location');
       status.textContent = 'Looking for nearby shops…';
-      const query = `[out:json][timeout:25];nwr["shop"~"^(confectionery|chocolate|supermarket|convenience|grocery)$"](around:5000,${lat},${lon});out center tags;`;
+      const query = `[out:json][timeout:25];nwr["shop"~"^(confectionery|chocolate|supermarket|convenience|grocery|department_store|variety_store|wholesale|chemist)$"](around:5000,${lat},${lon});out center tags;`;
       const elements = await fetchShops(query, lat, lon);
       const shops = elements.map(element => {
           const shopLat = element.lat ?? element.center?.lat;
@@ -179,7 +208,7 @@
           const name = typeof element.tags?.name === 'string' ? element.tags.name.trim() : '';
           if (!name) return null;
           return { name, type: (typeof element.tags?.shop === 'string' ? element.tags.shop : 'shop').replace(/_/g, ' '), lat: shopLat, lon: shopLon, distance: distanceMiles(lat, lon, shopLat, shopLon), website: safeWebsite(element.tags?.website || element.tags?.['contact:website']) };
-      }).filter(Boolean).sort((a, b) => a.distance - b.distance).slice(0, 40);
+      }).filter(Boolean).sort((a, b) => compareShops({shop:a, hasPrice:false}, {shop:b, hasPrice:false})).slice(0, 40);
       const mapReady = showShops(shops, lat, lon);
       status.textContent = shops.length ? `Found ${shops.length} possible ${shops.length === 1 ? 'shop' : 'shops'} nearby (up to 40). Price searches may take time and use API requests. Stock is not verified.` : 'No named shops found within 5 km. Map data may be incomplete.';
       if (!mapReady && shops.length) status.textContent += ' The map could not load, but the shop list is available.';

@@ -91,6 +91,6 @@ Upload the contents of this project folder into the **root** of the repository, 
 
 ## Calorie comparison
 
-The Nutrition section uses USDA FoodData Central to retrieve published calorie values and compare them per 100 g. The server uses the USDA public `DEMO_KEY` by default, which has a low shared quota and may stop responding. For regular use, add your own `FDC_API_KEY` as a private environment variable in Render, obtained at https://fdc.nal.usda.gov/api-guide/. Do not paste keys into GitHub or the browser. Comparisons are approximate and calories alone do not determine healthfulness. If no matching data is available, the app says so.
+The Nutrition section uses USDA FoodData Central for calorie values per 100 g and falls back to Open Food Facts when USDA is unavailable or has no matching result. Open Food Facts is a community database, so check the product label. The USDA public `DEMO_KEY` has a low shared quota; for regular use add your own `FDC_API_KEY` as a private environment variable in Render, obtained at https://fdc.nal.usda.gov/api-guide/. Do not paste keys into GitHub or the browser. Lower-calorie alternatives are shown when USDA comparisons are available; calories alone do not determine healthfulness. If no matching data is available, the app says so.
 
 The map initially displays New York City as a neutral preview. When you search and allow location, it moves to your location and looks for nearby mapped shops. The optional ZIP field has been removed.

@@ -1,6 +1,7 @@
 // FoodData Central's search values are standardized to a 100-unit basis.
 // Only gram-based entries are used here; 100 mL is not treated as 100 g.
 const API = 'https://api.nal.usda.gov/fdc/v1/foods/search';
+const OPEN_FOOD_FACTS = 'https://search.openfoodfacts.org/search';
 const ALTERNATIVES = ['strawberries raw', 'apples raw with skin', 'grapes raw'];
 const CAVEAT = 'Calories are only one part of nutrition. Compare portions, ingredients, allergies and dietary needs; lower calories do not automatically mean healthier.';
 
@@ -14,7 +15,7 @@ function resultFromFood(food, query, { alternative = false } = {}) {
   const searchWords = tokens(query).filter(word => word.length > 1);
   const descriptionWords = new Set(tokens(`${food.description} ${food.brandName || ''} ${food.brandOwner || ''}`));
   if (!searchWords.length || !searchWords.every(word => descriptionWords.has(word))) return null;
-  if (food.dataType === 'Branded' && String(food.servingSizeUnit || '').toLowerCase() !== 'g') return null;
+  if (food.dataType === 'Branded' && !['g', 'grm'].includes(String(food.servingSizeUnit || '').toLowerCase())) return null;
   if (!['Branded', 'Foundation', 'SR Legacy', 'Survey (FNDDS)'].includes(food.dataType)) return null;
   const nutrients = Array.isArray(food.foodNutrients) ? food.foodNutrients : [];
   let energy;
@@ -33,6 +34,21 @@ function resultFromFood(food, query, { alternative = false } = {}) {
   };
 }
 
+function openFoodFactsMatch(product, query) {
+  const code = String(product?.code || '');
+  const name = product?.product_name;
+  const brands = Array.isArray(product?.brands) ? product.brands.map(brand => String(brand).replace(/^[a-z]{2}:/, '')).join(', ') : '';
+  const calories = product?.nutriments?.['energy-kcal_100g'];
+  if (!/^\d{8,14}$/.test(code) || typeof name !== 'string' || !name.trim()) return null;
+  if (product.nutrition_data_per !== '100g' || /(?:\d\s*(?:ml|cl|lit(?:er|re)s?|fl\s*oz))\b/i.test(String(product.quantity || ''))) return null;
+  if (typeof calories !== 'number' || !Number.isFinite(calories) || calories < 0 || calories > 900) return null;
+  const queryWords = tokens(query);
+  const nameWords = new Set(tokens(`${name} ${brands}`));
+  if (!queryWords.length || !queryWords.every(word => nameWords.has(word))) return null;
+  return { name: name.trim(), brand: brands || null, caloriesPer100g: calories,
+    dataType: 'Open Food Facts', sourceUrl: `https://world.openfoodfacts.org/product/${code}`, kind: 'possible_match' };
+}
+
 /**
  * Returns {status, query, match, alternatives, warnings}.
  * options.fetchImpl and options.apiKey permit offline tests; production uses
@@ -45,7 +61,6 @@ export async function findNutrition(query, options = {}) {
   query = query.trim();
   const apiKey = options.apiKey ?? process.env.FDC_API_KEY ?? 'DEMO_KEY';
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
-  if (!apiKey) return { status: 'unavailable', query, match: null, alternatives: [], warnings: ['Nutrition search is not configured yet.', CAVEAT] };
 
   async function search(term, alternative = false) {
     const url = new URL(API);
@@ -56,23 +71,44 @@ export async function findNutrition(query, options = {}) {
       url.searchParams.append('dataType', 'Foundation');
       url.searchParams.append('dataType', 'SR Legacy');
     }
-    const response = await fetchImpl(url, { signal: AbortSignal.timeout(20000), headers: { Accept: 'application/json' } });
+    const response = await fetchImpl(url, { signal: AbortSignal.timeout(12000), headers: { Accept: 'application/json' } });
     if (!response.ok) throw new Error('FoodData Central request failed');
     const data = await response.json();
     if (!Array.isArray(data.foods)) throw new Error('Invalid FoodData Central response');
     return data.foods.map(food => resultFromFood(food, term, { alternative })).find(Boolean) || null;
   }
 
-  try {
-    const match = await search(query);
-    if (!match) return { status: 'not_found', query, match: null, alternatives: [], warnings: ['No sufficiently close food with calories per 100 g was found. Try the exact product name.', CAVEAT] };
+  let match = null;
+  let usdaAvailable = Boolean(apiKey);
+  if (apiKey) {
+    try { match = await search(query); }
+    catch { usdaAvailable = false; }
+  }
+  if (match) {
     const results = await Promise.allSettled(ALTERNATIVES.map(term => search(term, true)));
     const alternatives = results.flatMap(result => result.status === 'fulfilled' && result.value && result.value.caloriesPer100g < match.caloriesPer100g ? [result.value] : []);
     const warnings = ['This is a possible database match; check the name and product label. Values are per 100 g, not per package or serving.', CAVEAT];
     if (results.some(result => result.status === 'rejected')) warnings.push('Some comparison foods are temporarily unavailable.');
     if (!alternatives.length) warnings.push('No lower-calorie comparisons were available for this match.');
     return { status: 'ok', query, match, alternatives, warnings };
-  } catch {
-    return { status: 'unavailable', query, match: null, alternatives: [], warnings: ['Nutrition data is temporarily unavailable. Please try again later.', CAVEAT] };
   }
+  let openFoodFactsAvailable = false;
+  try {
+    const url = new URL(OPEN_FOOD_FACTS);
+    url.searchParams.set('q', tokens(query).join(' '));
+    url.searchParams.set('page_size', '25');
+    url.searchParams.set('fields', 'code,product_name,brands,nutriments,quantity,nutrition_data_per');
+    const response = await fetchImpl(url, { signal: AbortSignal.timeout(15000), headers: { Accept: 'application/json', 'User-Agent': 'SweetSpotAI/1.0 (https://github.com/farazxxvi/sweet-spot-ai)' } });
+    if (!response.ok) throw new Error('Open Food Facts search failed');
+    const data = await response.json();
+    if (!Array.isArray(data.hits)) throw new Error('Invalid Open Food Facts response');
+    openFoodFactsAvailable = true;
+    match = data.hits.map(food => openFoodFactsMatch(food, query)).find(Boolean) || null;
+    if (match) return { status: 'ok', query, match, alternatives: [], warnings: [
+      'This is a possible Open Food Facts match from a community database; check the product name and label. Values are per 100 g, not per serving.',
+      CAVEAT, 'Lower-calorie comparisons are unavailable for this result.'
+    ] };
+  } catch { /* Both services may be temporarily unavailable. */ }
+  if (usdaAvailable || openFoodFactsAvailable) return { status: 'not_found', query, match: null, alternatives: [], warnings: ['No sufficiently close food with calories per 100 g was found. Try the exact product name.', CAVEAT] };
+  return { status: 'unavailable', query, match: null, alternatives: [], warnings: ['Nutrition data is temporarily unavailable. Please try again later.', CAVEAT] };
 }

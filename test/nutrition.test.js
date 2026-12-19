@@ -45,10 +45,40 @@ test('does not mistake weak matches, missing kcal, or a milliliter record for re
 });
 
 test('handles missing configuration, service errors, invalid input and partial outages', async () => {
-  assert.equal((await findNutrition('candy', { apiKey: '' })).status, 'unavailable');
+  assert.equal((await findNutrition('candy', { apiKey: '', fetchImpl: async () => ({ok:false}) })).status, 'unavailable');
   assert.equal((await findNutrition('', { apiKey: 'x' })).status, 'invalid');
   assert.equal((await findNutrition('candy', { apiKey: 'x', fetchImpl: mockFetch({ candy: 'error' }) })).status, 'unavailable');
   const partial = await findNutrition('candy', { apiKey: 'x', fetchImpl: mockFetch({ candy: [food('Candy', 400)], 'strawberries raw': 'error' }) });
   assert.equal(partial.status, 'ok');
   assert.match(partial.warnings.join(' '), /temporarily unavailable/);
+});
+
+test('falls back to a matching Open Food Facts product when USDA is unavailable', async () => {
+  const calls = [];
+  const result = await findNutrition('kinder bueno', { apiKey: 'test', fetchImpl: async url => {
+    calls.push(url.hostname);
+    if (url.hostname === 'api.nal.usda.gov') return { ok: false };
+    return {ok:true,json:async()=>({hits:[
+      { code:'12345678', product_name:'Kinder Bueno', brands:['xx:kinder'], nutrition_data_per:'100g', nutriments:{'energy-kcal_100g':572} }
+    ]})};
+  }});
+  assert.equal(result.status, 'ok');
+  assert.equal(result.match.caloriesPer100g, 572);
+  assert.equal(result.match.sourceUrl, 'https://world.openfoodfacts.org/product/12345678');
+  assert.deepEqual(calls, ['api.nal.usda.gov','search.openfoodfacts.org']);
+  assert.match(result.warnings.join(' '), /community database/);
+});
+
+test('does not use missing, mismatched, liquid or invalid community nutrition data', async () => {
+  const base = {code:'12345678',product_name:'Kinder Bueno',nutrition_data_per:'100g',nutriments:{'energy-kcal_100g':572}};
+  const hits = [
+    {...base,product_name:'Kinder Chocolate'},
+    {...base,quantity:'250 ml'},
+    {...base,nutrition_data_per:'serving'},
+    {...base,code:'bad'},
+    {...base,nutriments:{'energy-kcal_100g':1200}},
+  ];
+  const result = await findNutrition('kinder bueno', {apiKey:'',fetchImpl:async()=>({ok:true,json:async()=>({hits})})});
+  assert.equal(result.status, 'not_found');
+  assert.equal(result.match, null);
 });

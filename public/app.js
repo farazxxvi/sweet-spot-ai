@@ -26,11 +26,12 @@ function renderHistory() {
 clearButton.addEventListener('click', () => { removeStorage(HISTORY_KEY); renderHistory(); });
 function showStatus(message, isError = false) { status.textContent = message; status.className = `status${isError ? ' error' : ''}`; status.hidden = !message; }
 function displayPrice(data) {
-  if (typeof data.price !== 'number' || !Number.isFinite(data.price)) return 'No current price confirmed.';
+  if (typeof data.price !== 'number' || !Number.isFinite(data.price) || data.price < 0) return 'No current price confirmed.';
   let value;
   try { value = data.currency ? new Intl.NumberFormat(undefined, { style:'currency', currency:data.currency }).format(data.price) : `${data.price.toFixed(2)} (currency unspecified)`; }
   catch { value = `${data.price.toFixed(2)} ${data.currency || ''}`; }
-  return `Online price: ${value}${data.unitSize ? ` · ${data.unitSize}` : ''}. ${data.notes || 'Check the retailer for current details.'}${data.cached ? ' (Cached, up to 6 hours old.)' : ''}`;
+  const name = typeof data.productName === 'string' && data.productName.trim() ? `${data.productName.trim()} — ` : '';
+  return `Online listing: ${name}${value}${data.unitSize ? ` · ${data.unitSize}` : ''}. ${data.notes || 'Check the retailer for current details.'}${data.cached ? ' (Cached, up to 6 hours old.)' : ''}`;
 }
 function renderSummary(found, missing, errors, total, skipped = 0) {
   resultBox.replaceChildren();
@@ -49,7 +50,7 @@ async function lookup(entry, shop) {
   } finally { clearTimeout(timer); }
 }
 form.addEventListener('submit', async event => {
-  event.preventDefault(); if (!form.reportValidity()) return;
+  event.preventDefault(); if (submit.disabled || !form.reportValidity()) return;
   const entry = Object.fromEntries(['item','size'].map(key => [key, form.elements.namedItem(key).value.trim()]));
   if (!entry.item) { showStatus('Please enter a treat to search for.', true); return; }
   if (!API_BASE && location.hostname.endsWith('github.io')) { showStatus('The hosted price service is not configured yet. Add its URL to public/config.js.', true); return; }
@@ -66,8 +67,9 @@ form.addEventListener('submit', async event => {
         const index = next++; const shop = shops[index];
         try {
           const data = await lookup(entry, shop);
-          if (typeof data.price === 'number' && Number.isFinite(data.price)) found++; else missing++;
-          window.updateNearbyPrice(index, { text: displayPrice(data), sourceUrl: data.sourceUrl, searchSuggestions: data.searchSuggestions });
+          const hasPrice = typeof data.price === 'number' && Number.isFinite(data.price) && data.price >= 0;
+          if (hasPrice) found++; else missing++;
+          window.updateNearbyPrice(index, { text: displayPrice(data), sourceUrl: data.sourceUrl, searchSuggestions: data.searchSuggestions, hasPrice });
         } catch (error) {
           errors++; window.updateNearbyPrice(index, { text: error.name === 'AbortError' ? 'Price search timed out.' : (error.message || 'Price lookup failed.') });
           if (error.status === 429) stoppedForLimit = true;

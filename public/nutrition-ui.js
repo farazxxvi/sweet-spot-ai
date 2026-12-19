@@ -13,14 +13,14 @@
     if (food.brand) addText(card, 'p', 'nutrition-brand', food.brand);
     addText(card, 'p', 'nutrition-value', `${Number(food.caloriesPer100g).toLocaleString(undefined,{maximumFractionDigits:1})} calories`);
     addText(card, 'p', 'nutrition-measure', 'per 100 g');
-    try { const url = new URL(food.sourceUrl); if (url.protocol === 'https:' && url.hostname === 'fdc.nal.usda.gov') { const a=addText(card,'a','nutrition-source','View USDA source'); a.href=url.href; a.target='_blank'; a.rel='noopener noreferrer'; } } catch {}
+    try { const url = new URL(food.sourceUrl); const label = url.hostname === 'fdc.nal.usda.gov' ? 'View USDA source' : url.hostname === 'world.openfoodfacts.org' ? 'View Open Food Facts source' : ''; if (url.protocol === 'https:' && label) { const a=addText(card,'a','nutrition-source',label); a.href=url.href; a.target='_blank'; a.rel='noopener noreferrer'; } } catch {}
     parent.append(card);
   }
   form.addEventListener('submit', async event => {
     event.preventDefault(); if (!form.reportValidity()) return;
     status.hidden = false;
     const item = query.value.trim(); if (!item) { status.textContent='Enter a treat to look up.'; return; }
-    results.replaceChildren(); submit.disabled = true; status.textContent = 'Looking up USDA nutrition data…';
+    results.replaceChildren(); submit.disabled = true; status.textContent = 'Looking up nutrition data…';
     try {
       if (!apiBase && location.hostname.endsWith('github.io')) throw new Error('The hosted service is not connected yet.');
       const response = await fetch(`${apiBase}/api/nutrition`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({item})});
