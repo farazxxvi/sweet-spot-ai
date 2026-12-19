@@ -54,5 +54,5 @@ test('nearby search retries another service after an upstream failure', async ()
 test('nearby search reports an error if all services fail', async () => {
   const { window, calls } = await build({ response: { ok: false, status: 429 } });
   await assert.rejects(() => window.findNearbyShops(), /busy/i);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
 });

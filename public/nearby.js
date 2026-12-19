@@ -5,11 +5,6 @@
   const content = document.getElementById('nearby-content');
   const mapElement = document.getElementById('nearby-map');
   const list = document.getElementById('nearby-list');
-  const endpoints = [...new Set([
-    window.SWEET_TREAT_OVERPASS_URL,
-    'https://overpass.kumi.systems/api/interpreter',
-    'https://overpass-api.de/api/interpreter'
-  ].filter(Boolean))];
   let map;
   let markers;
   let priceSlots = [];
@@ -110,7 +105,15 @@
     return new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }));
   }
 
-  async function fetchShops(query) {
+  async function fetchShops(query, lat, lon) {
+    // The North American mirror only contains data for that region.
+    const northAmerica = lat >= 7 && lat <= 85 && lon >= -170 && lon <= -50;
+    const endpoints = [...new Set([
+      window.SWEET_TREAT_OVERPASS_URL,
+      northAmerica && 'https://ovp.dresel.systems/api-na/interpreter',
+      'https://overpass.kumi.systems/api/interpreter',
+      'https://overpass-api.de/api/interpreter'
+    ].filter(Boolean))];
     let rateLimited = false;
     for (const endpoint of endpoints) {
       const controller = new AbortController();
@@ -168,7 +171,7 @@
       if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error('invalid-location');
       status.textContent = 'Looking for nearby shops…';
       const query = `[out:json][timeout:25];nwr["shop"~"^(confectionery|chocolate|supermarket|convenience|grocery)$"](around:5000,${lat},${lon});out center tags;`;
-      const elements = await fetchShops(query);
+      const elements = await fetchShops(query, lat, lon);
       const shops = elements.map(element => {
           const shopLat = element.lat ?? element.center?.lat;
           const shopLon = element.lon ?? element.center?.lon;
