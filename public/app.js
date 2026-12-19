@@ -32,11 +32,11 @@ function displayPrice(data) {
   catch { value = `${data.price.toFixed(2)} ${data.currency || ''}`; }
   return `Online price: ${value}${data.unitSize ? ` · ${data.unitSize}` : ''}. ${data.notes || 'Check the retailer for current details.'}${data.cached ? ' (Cached, up to 6 hours old.)' : ''}`;
 }
-function renderSummary(found, missing, errors, total) {
+function renderSummary(found, missing, errors, total, skipped = 0) {
   resultBox.replaceChildren();
   const card = document.createElement('article'); card.className = 'result-card';
   const heading = document.createElement('h3'); heading.textContent = 'Your search, at a glance';
-  const summary = document.createElement('p'); summary.className = 'result-notes'; summary.textContent = `${found} ${found === 1 ? 'price' : 'prices'} found · ${missing} unavailable · ${errors} ${errors === 1 ? 'lookup' : 'lookups'} failed, out of ${total} nearby ${total === 1 ? 'shop' : 'shops'}. Online prices and local availability may differ.`;
+  const summary = document.createElement('p'); summary.className = 'result-notes'; summary.textContent = `${found} ${found === 1 ? 'price' : 'prices'} found · ${missing} unavailable · ${errors} ${errors === 1 ? 'lookup' : 'lookups'} failed${skipped ? ` · ${skipped} not checked` : ''}, out of ${total} nearby ${total === 1 ? 'shop' : 'shops'}. Online prices and local availability may differ.`;
   card.append(heading, summary); resultBox.append(card); resultBox.hidden = false;
 }
 async function lookup(entry, shop) {
@@ -44,7 +44,7 @@ async function lookup(entry, shop) {
   try {
     const response = await fetch(`${API_BASE}/api/find-price`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({store:shop.name, item:[entry.item, entry.size].filter(Boolean).join(' '), zip:''}), signal:controller.signal });
     let data; try { data = await response.json(); } catch { throw new Error('The price service returned an unexpected response.'); }
-    if (!response.ok) throw new Error(data.error || 'Price lookup failed.');
+    if (!response.ok) throw Object.assign(new Error(data.error || 'Price lookup failed.'), { status: response.status });
     return data;
   } finally { clearTimeout(timer); }
 }
@@ -59,10 +59,10 @@ form.addEventListener('submit', async event => {
   try {
     const shops = await window.findNearbyShops();
     if (!shops.length) { showStatus('No nearby shops were found. Try another location or check back later.'); return; }
-    let next = 0, done = 0, found = 0, missing = 0, errors = 0;
+    let next = 0, done = 0, found = 0, missing = 0, errors = 0, stoppedForLimit = false;
     showStatus(`Looking for “${entry.item}” at ${shops.length} nearby shops. This may take a while.`);
     async function worker() {
-      while (next < shops.length) {
+      while (!stoppedForLimit && next < shops.length) {
         const index = next++; const shop = shops[index];
         try {
           const data = await lookup(entry, shop);
@@ -70,12 +70,19 @@ form.addEventListener('submit', async event => {
           window.updateNearbyPrice(index, { text: displayPrice(data), sourceUrl: data.sourceUrl, searchSuggestions: data.searchSuggestions });
         } catch (error) {
           errors++; window.updateNearbyPrice(index, { text: error.name === 'AbortError' ? 'Price search timed out.' : (error.message || 'Price lookup failed.') });
+          if (error.status === 429) stoppedForLimit = true;
         }
         done++; showStatus(`Checked ${done} of ${shops.length} shops. Prices and stock can vary by location.`); renderSummary(found, missing, errors, shops.length);
       }
     }
     await Promise.all(Array.from({length:Math.min(CONCURRENCY, shops.length)}, () => worker()));
-    showStatus(`Finished checking ${shops.length} nearby ${shops.length === 1 ? 'shop' : 'shops'}. Check each source for the latest details.`);
+    if (stoppedForLimit) {
+      for (let index = next; index < shops.length; index++) window.updateNearbyPrice(index, { text: 'Not checked because the price service reached a limit.' });
+      renderSummary(found, missing, errors, shops.length, shops.length - next);
+      showStatus('Price searches stopped because the service reached a rate limit or quota. Wait and try again, or check your Gemini API usage and quota.', true);
+    } else {
+      showStatus(`Finished checking ${shops.length} nearby ${shops.length === 1 ? 'shop' : 'shops'}. Check each source for the latest details.`);
+    }
     const key = JSON.stringify(['item','size'].map(k => entry[k].toLowerCase()));
     writeStorage(HISTORY_KEY, [entry, ...history().filter(x => JSON.stringify(['item','size'].map(k => x[k].toLowerCase())) !== key)].slice(0, 6)); renderHistory();
   } catch (error) { showStatus(error.message || 'Could not find nearby shops. Please try again.', true); }

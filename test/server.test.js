@@ -44,6 +44,14 @@ test('limits repeated requests to the public endpoint', async t => {
   assert.equal((await fetch(`${base}/api/find-price`, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({store:'Target',item:'cookies'}) })).status, 429);
 });
 
+test('reports upstream quota errors as rate limits', async t => {
+  const server = createApp({ lookup: async () => { throw Object.assign(new Error('quota'), { status: 429 }); } }).listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve)); t.after(() => server.close());
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/find-price`, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({store:'Target',item:'cookies'}) });
+  assert.equal(response.status, 429);
+  assert.match((await response.json()).error, /quota/i);
+});
+
 test('nutrition endpoint validates, caches and reports upstream unavailability', async t => {
   let calls=0, time=0;
   const nutritionLookup=async item=>{calls++; return {status:item==='broken'?'unavailable':'ok',query:item,match:{name:item,caloriesPer100g:400},alternatives:[],warnings:[]};};

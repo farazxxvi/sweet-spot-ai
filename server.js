@@ -136,6 +136,7 @@ export function createApp({ lookup = findWithGemini, nutritionLookup = findNutri
       return res.json({ ...result, cached: false });
     } catch (error) {
       console.error('Price lookup failed:', error?.status || error?.message || 'unknown error');
+      if (Number(error?.status) === 429) return res.status(429).json({ error: 'Google’s price search is rate-limited or has reached its quota. Try again later and check the Gemini API usage and quota.' });
       return res.status(error.status === 503 ? 503 : 502).json({ error: error.status === 503 ? 'The server is missing GEMINI_API_KEY. Add it and restart the server.' : 'The price lookup failed. Check your API key, quota, and connection, then try again.' });
     }
   });

@@ -27,3 +27,21 @@ test('searches discovered stores and reports prices and unavailable results', as
   assert.equal(updates.length,2); assert.match(updates[0][1].text,/4\.50/); assert.match(updates[1][1].text,/No current price/);
   assert.match(els['#status'].textContent,/Finished checking 2/); assert.equal(els['#submit'].disabled,false);
 });
+test('stops new price requests when the service reports a rate limit', async () => {
+  const ids=['#search-form','#status','#result','#submit','#recent-list','#clear-recent'];
+  const els=Object.fromEntries(ids.map(id => [id,new Element()]));
+  els['#search-form'].elements={namedItem:key=>({value:key==='item'?'Cookies':''})};
+  els['#search-form'].reportValidity=()=>true;
+  els['#submit'].firstElementChild=new Element();
+  const updates=[]; let calls=0;
+  const window={SWEET_TREAT_API_BASE:'https://api.example',findNearbyShops:async()=>Array.from({length:8},(_,i)=>({name:`Shop ${i}`})),updateNearbyPrice:(i,result)=>updates.push([i,result])};
+  const fetch=async()=>{ calls++; return {ok:false,status:429,json:async()=>({error:'Quota reached'})}; };
+  const localStorage={getItem:()=>null,setItem:()=>{},removeItem:()=>{}};
+  const document={querySelector:s=>els[s],createElement:()=>new Element()};
+  const code=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  vm.runInNewContext(code,{window,document,localStorage,location:{hostname:'localhost'},fetch,AbortController,setTimeout,clearTimeout,Intl,URL,console});
+  await els['#search-form'].listeners.submit({preventDefault(){}});
+  assert.equal(calls,2);
+  assert.match(els['#status'].textContent,/quota/i);
+  assert.equal(updates.filter(([,result])=>/Not checked/.test(result.text)).length,6);
+});
