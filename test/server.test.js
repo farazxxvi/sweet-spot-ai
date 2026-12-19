@@ -40,7 +40,7 @@ test('limits repeated requests to the public endpoint', async t => {
   const server = createApp({ lookup: async () => sample }).listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve)); t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`;
-  for (let i = 0; i < 50; i++) assert.equal((await fetch(`${base}/api/find-price`, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({store:'Target',item:'cookies'}) })).status, 200);
+  for (let i = 0; i < 120; i++) assert.equal((await fetch(`${base}/api/find-price`, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({store:'Target',item:`cookies ${i}`}) })).status, 200);
   assert.equal((await fetch(`${base}/api/find-price`, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({store:'Target',item:'cookies'}) })).status, 429);
 });
 

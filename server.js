@@ -60,14 +60,6 @@ export function createApp({ lookup = findWithSerper, nutritionLookup = findNutri
     }
   });
   app.post('/api/find-price', async (req, res) => {
-    // Basic per-instance limit; use a shared gateway/limiter for public production.
-    const current = now();
-    for (const [ip, value] of requests) if (current >= value.reset) requests.delete(ip);
-    const ip = req.ip || 'unknown';
-    const limit = requests.get(ip) || { count: 0, reset: current + 15 * 60 * 1000 };
-    if (limit.count >= 50) return res.status(429).json({ error: 'Too many searches. Please try again in a few minutes.' });
-    limit.count++; requests.set(ip, limit);
-    if (requests.size > 5000) requests.delete(requests.keys().next().value);
     const { store, item, zip = '' } = req.body ?? {};
     if (typeof store !== 'string' || typeof item !== 'string' || typeof zip !== 'string' || !store.trim() || !item.trim() || store.length > 120 || item.length > 200 || (zip && !/^\d{5}(?:-\d{4})?$/.test(zip.trim()))) {
       return res.status(400).json({ error: 'Enter a store and item, and use a valid US ZIP code if provided.' });
@@ -77,6 +69,14 @@ export function createApp({ lookup = findWithSerper, nutritionLookup = findNutri
     const previous = cache.get(key);
     if (previous && now() - previous.at < TTL) return res.json({ ...previous.value, cached: true });
     if (previous) cache.delete(key);
+    // Basic per-instance limit; use a shared gateway/limiter for public production.
+    const current = now();
+    for (const [ip, value] of requests) if (current >= value.reset) requests.delete(ip);
+    const ip = req.ip || 'unknown';
+    const limit = requests.get(ip) || { count: 0, reset: current + 15 * 60 * 1000 };
+    if (limit.count >= 120) return res.status(429).json({ error: 'Too many searches. Please try again in a few minutes.' });
+    limit.count++; requests.set(ip, limit);
+    if (requests.size > 5000) requests.delete(requests.keys().next().value);
     try {
       const result = await lookup(values);
       // Keep the process-local cache bounded and remove expired entries.

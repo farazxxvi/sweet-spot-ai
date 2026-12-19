@@ -17,7 +17,7 @@
 </head>
 <body>
   <header class="site-header">
-    <a class="brand" href="#top" aria-label="Sweet Spot AI home"><span class="brand-icon" aria-hidden="true">✿</span><span>Sweet Spot </span></a>
+    <a class="brand" href="#top" aria-label="Sweet Spot AI home"><span>Sweet Spot </span></a>
     <nav aria-label="Main navigation"><a href="#search">Search</a><a href="#nutrition">Nutrition</a><a href="#presentation">Presentation</a></nav>
   </header>
   <main id="top">
@@ -29,20 +29,21 @@
         <div class="size-input"><label class="visually-hidden" for="size">Package size, optional</label><input id="size" name="size" placeholder="Size (optional)" maxlength="45"></div>
         <button class="primary" id="submit" type="submit"><span>Find nearby prices</span><span aria-hidden="true">↗</span></button>
       </form>
-      <p class="search-note"><span aria-hidden="true">⌖</span> We’ll ask for your location only when you search.</p>
+      <p class="search-note"><span aria-hidden="true">⌖</span> Allow location access to see shops near you.</p>
       <div class="result-area" aria-live="polite" aria-atomic="true"><div id="status" class="status" role="status" hidden></div><div id="result" hidden></div></div>
     </section>
     <section class="nearby section-wrap" aria-labelledby="nearby-title">
-      <div class="section-heading"><div><span class="section-kicker">LET’S GO EXPLORING</span><h2 id="nearby-title">A little closer to your treat<span class="accent">.</span></h2><p>Shops with a found price appear first and on the map. Prices and availability can vary.</p></div></div>
-      <p class="nearby-privacy">When you search and allow location access, your location is shared with OpenStreetMap map providers and Overpass shop-data services (ovp.dresel.systems in North America, overpass.kumi.systems and overpass-api.de). Your item and shop names are sent to Serper for price searches. Shop listings don’t confirm availability; prices and stock may vary.</p>
-      <p class="nearby-status" id="nearby-status" role="status" aria-live="polite">Map preview starts in New York. Search above to find shops near you.</p>
+      <div class="section-heading"><div><span class="section-kicker">LET’S GO EXPLORING</span><h2 id="nearby-title">A little closer to your treat<span class="accent">.</span></h2><p>See nearby shops before searching. After a treat search, shops with a found price appear first and on the map.</p></div></div>
+      <p class="nearby-privacy">When you request nearby shops and allow location access, your location is shared with OpenStreetMap map providers and Overpass shop-data services (ovp.dresel.systems in North America, overpass.kumi.systems and overpass-api.de). Your item and shop names are sent to Serper for price searches, which can use multiple credits per shop. Shop listings don’t confirm availability; prices and stock may vary.</p>
+      <button class="nearby-locate" id="show-nearby" type="button">Show shops near me</button>
+      <p class="nearby-status" id="nearby-status" role="status" aria-live="polite">Loading a New York preview. Choose “Show shops near me” to use your location.</p>
       <div class="nearby-content" id="nearby-content">
-        <div id="nearby-map" class="nearby-map" aria-label="Map showing nearby shops with a found price"></div>
+        <div id="nearby-map" class="nearby-map" aria-label="Map showing shops"></div>
         <div class="nearby-results"><div class="results-heading"><div><span class="section-kicker">YOUR FINDS</span><h3>Shops &amp; prices</h3></div><span class="results-icon" aria-hidden="true">⌁</span></div><div class="nearby-list" id="nearby-list"><div class="list-placeholder"><span aria-hidden="true">⌖</span><strong>Good things are nearby.</strong><p>Search for a treat and your nearby shops and price results will show up here.</p></div></div></div>
       </div>
     </section>
     <section class="recent section-wrap" aria-labelledby="recent-title"><div class="recent-heading"><div><span class="section-kicker">BACK FOR MORE?</span><h2 id="recent-title">Recent searches<span class="accent">.</span></h2></div><button type="button" class="text-button" id="clear-recent" hidden>Clear history</button></div><div id="recent-list"><p class="empty">Your recent searches will appear here.</p></div></section>
-    <section class="nutrition-section" id="nutrition" aria-labelledby="nutrition-title"><div class="nutrition-inner section-wrap"><div class="nutrition-intro"><span class="section-kicker">A LITTLE MORE TO KNOW</span><h2 id="nutrition-title">The details behind <em>your treat.</em></h2><p>Curious about nutrition? Search for a food to explore its nutrition information.</p><span class="nutrition-doodle" aria-hidden="true">✿</span></div><div class="nutrition-panel"><span class="panel-label">NUTRITION LOOKUP</span><h3>What’s on your mind?</h3><form id="nutrition-form" class="nutrition-form"><label class="visually-hidden" for="nutrition-query">Food or product name</label><input id="nutrition-query" name="query" placeholder="e.g. vanilla ice cream" maxlength="120" required><button id="nutrition-submit" type="submit">Look it up <span aria-hidden="true">↗</span></button></form><p class="nutrition-hint">Nutrition varies by product and serving size. Check the package for exact details.</p><div id="nutrition-status" class="status" role="status" aria-live="polite" hidden></div><div id="nutrition-results" aria-live="polite"></div></div></div></section>
+    <section class="nutrition-section" id="nutrition" aria-labelledby="nutrition-title"><div class="nutrition-inner section-wrap"><div class="nutrition-intro"><span class="section-kicker">A LITTLE MORE TO KNOW</span><h2 id="nutrition-title">The details behind <em>your treat.</em></h2><p>Curious about nutrition? Search for a food to explore its nutrition information.</p></div><div class="nutrition-panel"><span class="panel-label">NUTRITION LOOKUP</span><h3>What’s on your mind?</h3><form id="nutrition-form" class="nutrition-form"><label class="visually-hidden" for="nutrition-query">Food or product name</label><input id="nutrition-query" name="query" placeholder="e.g. vanilla ice cream" maxlength="120" required><button id="nutrition-submit" type="submit">Look it up <span aria-hidden="true">↗</span></button></form><p class="nutrition-hint">Nutrition varies by product and serving size. Check the package for exact details.</p><div id="nutrition-status" class="status" role="status" aria-live="polite" hidden></div><div id="nutrition-results" aria-live="polite"></div></div></div></section>
     <section class="presentation section-wrap" id="presentation" aria-labelledby="presentation-title">
       <div class="presentation-copy"><span class="section-kicker">THE STORY BEHIND THE SPOT</span><h2 id="presentation-title">About <em>SweetSpot.</em></h2><p>Discover the story behind SweetSpot.</p></div>
       <div class="slideshow" id="presentation-slideshow" aria-label="About SweetSpot presentation" aria-roledescription="carousel">
@@ -56,6 +57,6 @@
       </div>
     </section>
   </main>
-  <footer><a class="footer-brand" href="#top"><span aria-hidden="true">✿</span> Sweet Spot </a><p>For the love of a little treat.</p><a href="#top">Back to top ↑</a></footer>
+  <footer><a class="footer-brand" href="#top">Sweet Spot </a><p>For the love of a little treat.</p><a href="#top">Back to top ↑</a></footer>
 </body>
 </html>

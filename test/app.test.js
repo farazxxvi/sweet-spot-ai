@@ -43,7 +43,7 @@ test('stops new price requests when the service reports a rate limit', async () 
   const code=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   vm.runInNewContext(code,{window,document,localStorage,location:{hostname:'localhost'},fetch,AbortController,setTimeout,clearTimeout,Intl,URL,console});
   await els['#search-form'].listeners.submit({preventDefault(){}});
-  assert.equal(calls,2);
+  assert.equal(calls,4);
   assert.match(els['#status'].textContent,/quota/i);
-  assert.equal(updates.filter(([,result])=>/Not checked/.test(result.text)).length,6);
+  assert.equal(updates.filter(([,result])=>/Not checked/.test(result.text)).length,4);
 });

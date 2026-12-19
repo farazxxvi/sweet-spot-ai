@@ -90,3 +90,19 @@ test('nearby search reports an error if all services fail', async () => {
   await assert.rejects(() => window.findNearbyShops(), /busy/i);
   assert.equal(calls.length, 3);
 });
+test('preview shows all discovered shop pins and a treat search clears them', async () => {
+  const { window, layerGroup } = await build({ withMap: true });
+  const pins = () => layerGroup.items.filter(item => item.kind === 'shop');
+  await window.findNearbyShops({ preview: true, defaultLocation: true });
+  assert.equal(pins().length, 2);
+  await window.findNearbyShops();
+  assert.equal(pins().length, 0);
+});
+test('discovers additional dessert shop types and allows up to 100 shops', async () => {
+  const elements=Array.from({length:110},(_,i)=>({lat:40+i/10000,lon:-73,tags:{name:`Shop ${i}`,shop:i===0?'bakery':'supermarket'}}));
+  const { window, getSent } = await build({response:{ok:true,json:async()=>({elements})}});
+  const shops=await window.findNearbyShops();
+  assert.equal(shops.length,100);
+  const query=new URLSearchParams(String(getSent()[1].body)).get('data');
+  assert.match(query,/bakery/); assert.match(query,/ice_cream/);
+});

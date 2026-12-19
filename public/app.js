@@ -6,7 +6,8 @@ const recentList = document.querySelector('#recent-list');
 const clearButton = document.querySelector('#clear-recent');
 const HISTORY_KEY = 'sweetspot.nearby-history.v2';
 const API_BASE = (window.SWEET_TREAT_API_BASE || '').trim().replace(/\/$/, '');
-const CONCURRENCY = 2;
+const CONCURRENCY = 4;
+const locateButton = document.querySelector('#show-nearby');
 function readStorage(key, fallback) { try { const value = localStorage.getItem(key); return value === null ? fallback : JSON.parse(value); } catch { return fallback; } }
 function writeStorage(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} }
 function removeStorage(key) { try { localStorage.removeItem(key); } catch {} }
@@ -55,32 +56,41 @@ form.addEventListener('submit', async event => {
   if (!entry.item) { showStatus('Please enter a treat to search for.', true); return; }
   if (!API_BASE && location.hostname.endsWith('github.io')) { showStatus('The hosted price service is not configured yet. Add its URL to public/config.js.', true); return; }
   if (typeof window.findNearbyShops !== 'function') { showStatus('The nearby shop search did not load. Refresh the page and try again.', true); return; }
-  submit.disabled = true; submit.firstElementChild.textContent = 'Finding nearby prices…'; resultBox.hidden = true;
+  submit.disabled = true; if (locateButton) locateButton.disabled = true; submit.firstElementChild.textContent = 'Finding nearby prices…'; resultBox.hidden = true;
   showStatus('First, allow location access so we can find nearby shops.');
   try {
     const shops = await window.findNearbyShops();
     if (!shops.length) { showStatus('No nearby shops were found. Try another location or check back later.'); return; }
+    // Reuse an online seller result for branches with exactly the same name.
+    const groups = new Map();
+    shops.forEach((shop, index) => {
+      const key = shop.name.trim().toLowerCase().replace(/\s+/g, ' ');
+      if (!groups.has(key)) groups.set(key, { shop, indexes: [] });
+      groups.get(key).indexes.push(index);
+    });
+    const searches = [...groups.values()];
     let next = 0, done = 0, found = 0, missing = 0, errors = 0, stoppedForLimit = false;
     showStatus(`Looking for “${entry.item}” at ${shops.length} nearby shops. This may take a while.`);
     async function worker() {
-      while (!stoppedForLimit && next < shops.length) {
-        const index = next++; const shop = shops[index];
+      while (!stoppedForLimit && next < searches.length) {
+        const group = searches[next++];
         try {
-          const data = await lookup(entry, shop);
+          const data = await lookup(entry, group.shop);
           const hasPrice = typeof data.price === 'number' && Number.isFinite(data.price) && data.price >= 0;
-          if (hasPrice) found++; else missing++;
-          window.updateNearbyPrice(index, { text: displayPrice(data), sourceUrl: data.sourceUrl, searchSuggestions: data.searchSuggestions, hasPrice });
+          if (hasPrice) found += group.indexes.length; else missing += group.indexes.length;
+          for (const index of group.indexes) window.updateNearbyPrice(index, { text: displayPrice(data), sourceUrl: data.sourceUrl, searchSuggestions: data.searchSuggestions, hasPrice });
         } catch (error) {
-          errors++; window.updateNearbyPrice(index, { text: error.name === 'AbortError' ? 'Price search timed out.' : (error.message || 'Price lookup failed.') });
+          errors += group.indexes.length;
+          for (const index of group.indexes) window.updateNearbyPrice(index, { text: error.name === 'AbortError' ? 'Price search timed out.' : (error.message || 'Price lookup failed.') });
           if (error.status === 429) stoppedForLimit = true;
         }
-        done++; showStatus(`Checked ${done} of ${shops.length} shops. Prices and stock can vary by location.`); renderSummary(found, missing, errors, shops.length);
+        done += group.indexes.length; showStatus(`Checked ${done} of ${shops.length} shops. Prices and stock can vary by location.`); renderSummary(found, missing, errors, shops.length);
       }
     }
-    await Promise.all(Array.from({length:Math.min(CONCURRENCY, shops.length)}, () => worker()));
+    await Promise.all(Array.from({length:Math.min(CONCURRENCY, searches.length)}, () => worker()));
     if (stoppedForLimit) {
-      for (let index = next; index < shops.length; index++) window.updateNearbyPrice(index, { text: 'Not checked because the price service reached a limit.' });
-      renderSummary(found, missing, errors, shops.length, shops.length - next);
+      for (const group of searches.slice(next)) for (const index of group.indexes) window.updateNearbyPrice(index, { text: 'Not checked because the price service reached a limit.' });
+      renderSummary(found, missing, errors, shops.length, shops.length - done);
       showStatus('Price searches stopped because the service reached a rate limit or quota. Wait and try again, or check your Serper credits and usage.', true);
     } else {
       showStatus(`Finished checking ${shops.length} nearby ${shops.length === 1 ? 'shop' : 'shops'}. Check each source for the latest details.`);
@@ -88,6 +98,6 @@ form.addEventListener('submit', async event => {
     const key = JSON.stringify(['item','size'].map(k => entry[k].toLowerCase()));
     writeStorage(HISTORY_KEY, [entry, ...history().filter(x => JSON.stringify(['item','size'].map(k => x[k].toLowerCase())) !== key)].slice(0, 6)); renderHistory();
   } catch (error) { showStatus(error.message || 'Could not find nearby shops. Please try again.', true); }
-  finally { submit.disabled = false; submit.firstElementChild.textContent = 'Find nearby prices'; }
+  finally { submit.disabled = false; if (locateButton) locateButton.disabled = false; submit.firstElementChild.textContent = 'Find nearby prices'; }
 });
 renderHistory();

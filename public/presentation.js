@@ -9,6 +9,12 @@
     'Limitations and future potential: results depend on available data, with more features planned.',
     'Discover something sweet. Find it nearby.'
   ];
+  // Begin downloading all eight slides together as soon as the page loads.
+  const slideImages = slides.map((_, i) => {
+    const preload = new Image();
+    preload.src = `./slides/SS${i + 1}.webp`;
+    return preload;
+  });
   const slideshow = document.getElementById('presentation-slideshow');
   const image = document.getElementById('presentation-slide');
   const previous = document.getElementById('slide-previous');
@@ -18,7 +24,7 @@
   let index = 0;
 
   function showSlide() {
-    image.src = `./slides/SS${index + 1}.webp`;
+    image.src = slideImages[index].src;
     image.alt = slides[index];
     status.textContent = `Slide ${index + 1} of ${slides.length}`;
     previous.disabled = index === 0;
