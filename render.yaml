@@ -9,7 +9,7 @@ services:
     envVars:
       - key: NODE_VERSION
         value: 22
-      - key: GEMINI_API_KEY
+      - key: SERPER_API_KEY
         sync: false
       - key: FRONTEND_ORIGIN
         sync: false

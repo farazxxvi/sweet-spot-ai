@@ -79,7 +79,7 @@ form.addEventListener('submit', async event => {
     if (stoppedForLimit) {
       for (let index = next; index < shops.length; index++) window.updateNearbyPrice(index, { text: 'Not checked because the price service reached a limit.' });
       renderSummary(found, missing, errors, shops.length, shops.length - next);
-      showStatus('Price searches stopped because the service reached a rate limit or quota. Wait and try again, or check your Gemini API usage and quota.', true);
+      showStatus('Price searches stopped because the service reached a rate limit or quota. Wait and try again, or check your Serper credits and usage.', true);
     } else {
       showStatus(`Finished checking ${shops.length} nearby ${shops.length === 1 ? 'shop' : 'shops'}. Check each source for the latest details.`);
     }
