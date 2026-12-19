@@ -65,3 +65,15 @@ test('rejects organic pages with an unrelated domain or ambiguous price', async 
     assert.equal((await findWithSerper(request,{apiKey:'test',request:stub})).price,null);
   }
 });
+
+
+test('finds additional matching sellers through a broad product search', async () => {
+  const calls=[];
+  const stub=async (url, options)=>{
+    const body=JSON.parse(options.body); calls.push(body.q);
+    return {ok:true,json:async()=>({shopping:body.q==='Kit Kat 1.5 oz' ? [{...good,source:'Target.com'}] : []})};
+  };
+  const result=await findWithSerper(request,{apiKey:'test',request:stub});
+  assert.equal(result.price,1.99);
+  assert.deepEqual(calls,['target Kit Kat 1.5 oz','Kit Kat 1.5 oz']);
+});

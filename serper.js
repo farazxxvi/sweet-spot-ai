@@ -55,6 +55,22 @@ async function search(endpoint, body, apiKey, request) {
   return data;
 }
 
+// Share the broad product query across nearby shops and concurrent lookups.
+const broadSearches = new Map();
+async function broadShopping(item, apiKey, request) {
+  const key = normalized(item);
+  const cacheable = request === globalThis.fetch && apiKey === process.env.SERPER_API_KEY;
+  const existing = cacheable && broadSearches.get(key);
+  if (existing && Date.now() - existing.at < 10 * 60 * 1000) return existing.promise;
+  const promise = search('shopping', { q: item, gl: 'us', hl: 'en', num: 100 }, apiKey, request);
+  if (cacheable) {
+    if (broadSearches.size >= 100) broadSearches.delete(broadSearches.keys().next().value);
+    broadSearches.set(key, { at: Date.now(), promise });
+    promise.catch(() => { if (broadSearches.get(key)?.promise === promise) broadSearches.delete(key); });
+  }
+  return promise;
+}
+
 function organicPrice(snippet) {
   if (typeof snippet !== 'string' || /\b(from|starting at|was|regularly|save|up to)\b/i.test(snippet)) return null;
   const amounts = snippet.match(/\$\s*\d[\d,]*(?:\.\d{2})?(?!\d|\.\d)/g) || [];
@@ -67,11 +83,16 @@ export async function findWithSerper({ store, item, zip }, { apiKey = process.en
   const searchName = retailer ? retailer.names[0] : store;
   const words = tokenize(item);
   const data = await search('shopping', { q: `${searchName} ${item}`, gl: 'us', hl: 'en', num: 40 }, apiKey, request);
-  const matching = (Array.isArray(data.shopping) ? data.shopping : []).find(result => {
+  const selectMatch = results => (Array.isArray(results) ? results : []).find(result => {
     if (!result || typeof result.source !== 'string') return false;
     const sellerMatches = retailer ? retailer.sources.includes(normalized(result.source)) : normalized(result.source) === normalized(store);
     return sellerMatches && matchingTitle(result.title, words) && listingUrl(result.link) && usdPrice(result.price) !== null;
   });
+  let matching = selectMatch(data.shopping);
+  if (!matching) {
+    try { matching = selectMatch((await broadShopping(item, apiKey, request)).shopping); }
+    catch (error) { if (error.status === 429 || error.status === 503) throw error; }
+  }
   if (matching) return {
     productName: matching.title.slice(0, 200), store, price: usdPrice(matching.price), currency: 'USD', unitSize: null, sourceUrl: listingUrl(matching.link),
     notes: 'Online search listing; check the source for the exact size, restrictions, local price, and availability.'
