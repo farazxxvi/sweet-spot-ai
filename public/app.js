@@ -11,7 +11,7 @@ const locateButton = document.querySelector('#show-nearby');
 function readStorage(key, fallback) { try { const value = localStorage.getItem(key); return value === null ? fallback : JSON.parse(value); } catch { return fallback; } }
 function writeStorage(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} }
 function removeStorage(key) { try { localStorage.removeItem(key); } catch {} }
-function history() { const items = readStorage(HISTORY_KEY, []); return Array.isArray(items) ? items.filter(x => x && ['item','size'].every(k => typeof x[k] === 'string')).slice(0, 6) : []; }
+function history() { const items = readStorage(HISTORY_KEY, []); return Array.isArray(items) ? items.filter(x => x && typeof x.item === 'string').map(x => ({ item: x.item })).slice(0, 6) : []; }
 function renderHistory() {
   const items = history(); recentList.replaceChildren(); clearButton.hidden = !items.length;
   if (!items.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'Your recent searches will appear here.'; recentList.append(p); return; }
@@ -19,8 +19,8 @@ function renderHistory() {
   for (const entry of items) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'recent-item';
     const name = document.createElement('strong'); name.textContent = entry.item;
-    const detail = document.createElement('span'); detail.textContent = [entry.size, 'Nearby'].filter(Boolean).join(' · ');
-    button.append(name, detail); button.addEventListener('click', () => { for (const key of ['item','size']) form.elements.namedItem(key).value = entry[key]; form.requestSubmit(); }); grid.append(button);
+    const detail = document.createElement('span'); detail.textContent = 'Nearby';
+    button.append(name, detail); button.addEventListener('click', () => { form.elements.namedItem('item').value = entry.item; form.requestSubmit(); }); grid.append(button);
   }
   recentList.append(grid);
 }
@@ -44,7 +44,7 @@ function renderSummary(found, missing, errors, total, skipped = 0) {
 async function lookup(entry, shop) {
   const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 120000);
   try {
-    const response = await fetch(`${API_BASE}/api/find-price`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({store:shop.name, item:[entry.item, entry.size].filter(Boolean).join(' '), zip:''}), signal:controller.signal });
+    const response = await fetch(`${API_BASE}/api/find-price`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({store:shop.name, item:entry.item, zip:''}), signal:controller.signal });
     let data; try { data = await response.json(); } catch { throw new Error('The price service returned an unexpected response.'); }
     if (!response.ok) throw Object.assign(new Error(data.error || 'Price lookup failed.'), { status: response.status });
     return data;
@@ -52,7 +52,7 @@ async function lookup(entry, shop) {
 }
 form.addEventListener('submit', async event => {
   event.preventDefault(); if (submit.disabled || !form.reportValidity()) return;
-  const entry = Object.fromEntries(['item','size'].map(key => [key, form.elements.namedItem(key).value.trim()]));
+  const entry = { item: form.elements.namedItem('item').value.trim() };
   if (!entry.item) { showStatus('Please enter a treat to search for.', true); return; }
   if (!API_BASE && location.hostname.endsWith('github.io')) { showStatus('The hosted price service is not configured yet. Add its URL to public/config.js.', true); return; }
   if (typeof window.findNearbyShops !== 'function') { showStatus('The nearby shop search did not load. Refresh the page and try again.', true); return; }
@@ -95,8 +95,8 @@ form.addEventListener('submit', async event => {
     } else {
       showStatus(`Finished checking ${shops.length} nearby ${shops.length === 1 ? 'shop' : 'shops'}. Check each source for the latest details.`);
     }
-    const key = JSON.stringify(['item','size'].map(k => entry[k].toLowerCase()));
-    writeStorage(HISTORY_KEY, [entry, ...history().filter(x => JSON.stringify(['item','size'].map(k => x[k].toLowerCase())) !== key)].slice(0, 6)); renderHistory();
+    const key = entry.item.toLowerCase();
+    writeStorage(HISTORY_KEY, [entry, ...history().filter(x => x.item.toLowerCase() !== key)].slice(0, 6)); renderHistory();
   } catch (error) { showStatus(error.message || 'Could not find nearby shops. Please try again.', true); }
   finally { submit.disabled = false; if (locateButton) locateButton.disabled = false; submit.firstElementChild.textContent = 'Find nearby prices'; }
 });

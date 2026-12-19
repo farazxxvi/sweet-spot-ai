@@ -12,7 +12,7 @@ class Element {
 test('searches discovered stores and reports prices and unavailable results', async () => {
   const ids=['#search-form','#status','#result','#submit','#recent-list','#clear-recent','#optional-unused'];
   const els=Object.fromEntries(ids.map(id => [id,new Element()]));
-  const fields={item:{value:'Cookies'},size:{value:'12 oz'}};
+  const fields={item:{value:'Cookies'}};
   els['#search-form'].elements={namedItem:key=>fields[key]}; els['#search-form'].reportValidity=()=>true;
   els['#submit'].firstElementChild=new Element();
   const window={SWEET_TREAT_API_BASE:'https://api.example',findNearbyShops:async()=>[{name:'Shop A'},{name:'Shop B'}],updateNearbyPrice:(i,result)=>updates.push([i,result])};
@@ -23,7 +23,7 @@ test('searches discovered stores and reports prices and unavailable results', as
   const code=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   vm.runInNewContext(code,{window,document,localStorage,location:{hostname:'localhost'},fetch,AbortController,setTimeout,clearTimeout,Intl,URL,console});
   await els['#search-form'].listeners.submit({preventDefault(){}});
-  assert.equal(queries.length,2); assert.equal(queries[0].item,'Cookies 12 oz');
+  assert.equal(queries.length,2); assert.equal(queries[0].item,'Cookies');
   assert.equal(updates.length,2); assert.match(updates[0][1].text,/4\.50/); assert.match(updates[1][1].text,/No current price/);
   assert.match(updates[0][1].text,/Chocolate Cookies/);
   assert.equal(updates[0][1].hasPrice,true); assert.equal(updates[1][1].hasPrice,false);
