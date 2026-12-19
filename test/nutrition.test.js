@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { findNutrition } from '../nutrition.js';
+
+const food = (description, calories, extra = {}) => ({
+  fdcId: 123, description, dataType: 'SR Legacy',
+  foodNutrients: [{ nutrientId: 1008, unitName: 'KCAL', value: calories }], ...extra
+});
+function mockFetch(map, calls = []) {
+  return async url => {
+    const term = url.searchParams.get('query');
+    calls.push(term);
+    if (map[term] === 'error') return { ok: false };
+    return { ok: true, json: async () => ({ foods: map[term] || [] }) };
+  };
+}
+
+test('uses USDA values and returns only lower-calorie choices with source links', async () => {
+  const calls = [];
+  const result = await findNutrition('chocolate candy', { apiKey: 'test', fetchImpl: mockFetch({
+    'chocolate candy': [food('Chocolate candy, milk', 500)],
+    'strawberries raw': [food('Strawberries, raw', 32, { fdcId: 456 })],
+    'apples raw with skin': [food('Apples, raw, with skin', 52)],
+    'grapes raw': [food('Grapes, raw', 600)]
+  }, calls) });
+  assert.equal(result.status, 'ok');
+  assert.equal(result.match.caloriesPer100g, 500);
+  assert.deepEqual(result.alternatives.map(item => item.caloriesPer100g), [32, 52]);
+  assert.equal(result.alternatives[0].sourceUrl, 'https://fdc.nal.usda.gov/food-details/456/nutrients');
+  assert.equal(calls.length, 4);
+  assert.match(result.warnings.join(' '), /not automatically mean healthier/);
+});
+
+test('does not mistake weak matches, missing kcal, or a milliliter record for reliable data', async () => {
+  for (const candidate of [
+    food('Chocolate ice cream', 150),
+    food('Chocolate candy', 0, { foodNutrients: [] }),
+    food('Chocolate candy', 120, { dataType: 'Branded', servingSizeUnit: 'ml' }),
+    food('Chocolate candy', 120, { foodNutrients: [{ nutrientId: 1008, unitName: 'kJ', value: 120 }] })
+  ]) {
+    const result = await findNutrition('chocolate candy', { apiKey: 'test', fetchImpl: mockFetch({ 'chocolate candy': [candidate] }) });
+    assert.equal(result.status, 'not_found');
+    assert.equal(result.match, null);
+  }
+});
+
+test('handles missing configuration, service errors, invalid input and partial outages', async () => {
+  assert.equal((await findNutrition('candy', { apiKey: '' })).status, 'unavailable');
+  assert.equal((await findNutrition('', { apiKey: 'x' })).status, 'invalid');
+  assert.equal((await findNutrition('candy', { apiKey: 'x', fetchImpl: mockFetch({ candy: 'error' }) })).status, 'unavailable');
+  const partial = await findNutrition('candy', { apiKey: 'x', fetchImpl: mockFetch({ candy: [food('Candy', 400)], 'strawberries raw': 'error' }) });
+  assert.equal(partial.status, 'ok');
+  assert.match(partial.warnings.join(' '), /temporarily unavailable/);
+});

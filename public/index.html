@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffb6c8">
+  <meta name="description" content="Find nearby shops, compare available prices, and explore nutrition information for a sweet treat.">
+  <title>Sweet Spot AI — Find your sweet spot</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./config.js" defer></script>
+  <script src="./app.js" defer></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
+  <script src="./nearby.js" defer></script>
+  <script src="./nutrition-ui.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="#top" aria-label="Sweet Spot AI home"><span class="brand-icon" aria-hidden="true">✿</span><span>Sweet Spot <span class="brand-ai">AI</span></span></a>
+    <nav aria-label="Main navigation"><a href="#search">Search</a><a href="#nutrition">Nutrition</a><a href="#presentation">Presentation</a></nav>
+  </header>
+  <main id="top">
+    <section class="hero" id="search" aria-labelledby="hero-title">
+      <div class="hero-doodle doodle-left" aria-hidden="true">✳</div><div class="hero-doodle doodle-right" aria-hidden="true">✻</div>
+      <div class="eyebrow"><span aria-hidden="true">♥</span> YOUR LITTLE TREAT HELPER</div>
+      <h1 id="hero-title">Find your <em>sweet spot.</em></h1>
+      <p class="hero-copy">Craving something? Find nearby shops and see what your favorite treat might cost.</p>
+      <form id="search-form" class="search-form">
+        <div class="search-input"><label class="visually-hidden" for="item">What treat are you looking for?</label><span class="search-symbol" aria-hidden="true">⌕</span><input id="item" name="item" placeholder="Try chocolate chip cookies..." maxlength="150" required></div>
+        <div class="size-input"><label class="visually-hidden" for="size">Package size, optional</label><input id="size" name="size" placeholder="Size (optional)" maxlength="45"></div>
+        <button class="primary" id="submit" type="submit"><span>Find nearby prices</span><span aria-hidden="true">↗</span></button>
+      </form>
+      <p class="search-note"><span aria-hidden="true">⌖</span> We’ll ask for your location only when you search.</p>
+      <div class="result-area" aria-live="polite" aria-atomic="true"><div id="status" class="status" role="status" hidden></div><div id="result" hidden></div></div>
+    </section>
+    <section class="nearby section-wrap" aria-labelledby="nearby-title">
+      <div class="section-heading"><div><span class="section-kicker">LET’S GO EXPLORING</span><h2 id="nearby-title">A little closer to your treat<span class="accent">.</span></h2><p>Explore the map and find possible shops around you.</p></div><span class="heading-stamp" aria-hidden="true">GOOD<br>FINDS <span>♡</span></span></div>
+      <p class="nearby-privacy">When you search and allow location access, your location is shared with the map and shop-data providers to find nearby shops. Shop listings don’t confirm availability; prices and stock may vary.</p>
+      <p class="nearby-status" id="nearby-status" role="status" aria-live="polite">Map preview starts in New York. Search above to find shops near you.</p>
+      <div class="nearby-content" id="nearby-content">
+        <div id="nearby-map" class="nearby-map" aria-label="Map showing nearby shops"></div>
+        <div class="nearby-results"><div class="results-heading"><div><span class="section-kicker">YOUR FINDS</span><h3>Shops &amp; prices</h3></div><span class="results-icon" aria-hidden="true">⌁</span></div><div class="nearby-list" id="nearby-list"><div class="list-placeholder"><span aria-hidden="true">⌖</span><strong>Good things are nearby.</strong><p>Search for a treat and your nearby shops and price results will show up here.</p></div></div></div>
+      </div>
+    </section>
+    <section class="recent section-wrap" aria-labelledby="recent-title"><div class="recent-heading"><div><span class="section-kicker">BACK FOR MORE?</span><h2 id="recent-title">Recent searches<span class="accent">.</span></h2></div><button type="button" class="text-button" id="clear-recent" hidden>Clear history</button></div><div id="recent-list"><p class="empty">Your recent searches will appear here.</p></div></section>
+    <section class="nutrition-section" id="nutrition" aria-labelledby="nutrition-title"><div class="nutrition-inner section-wrap"><div class="nutrition-intro"><span class="section-kicker">A LITTLE MORE TO KNOW</span><h2 id="nutrition-title">The details behind <em>your treat.</em></h2><p>Curious about nutrition? Search for a food to explore its nutrition information.</p><span class="nutrition-doodle" aria-hidden="true">✿</span></div><div class="nutrition-panel"><span class="panel-label">NUTRITION LOOKUP</span><h3>What’s on your mind?</h3><form id="nutrition-form" class="nutrition-form"><label class="visually-hidden" for="nutrition-query">Food or product name</label><input id="nutrition-query" name="query" placeholder="e.g. vanilla ice cream" maxlength="120" required><button id="nutrition-submit" type="submit">Look it up <span aria-hidden="true">↗</span></button></form><p class="nutrition-hint">Nutrition varies by product and serving size. Check the package for exact details.</p><div id="nutrition-status" class="status" role="status" aria-live="polite" hidden></div><div id="nutrition-results" aria-live="polite"></div></div></div></section>
+    <section class="presentation section-wrap" id="presentation" aria-labelledby="presentation-title"><div class="presentation-copy"><span class="section-kicker">THE STORY BEHIND THE SPOT</span><h2 id="presentation-title">Made for the <em>sweet moments.</em></h2><p>A space for the pictures and story behind Sweet Spot AI.</p></div><div class="presentation-placeholder"><span aria-hidden="true">♡</span><strong>Your story belongs here.</strong><p>Presentation photos and details can be added here.</p></div></section>
+  </main>
+  <footer><a class="footer-brand" href="#top"><span aria-hidden="true">✿</span> Sweet Spot AI</a><p>For the love of a little treat.</p><a href="#top">Back to top ↑</a></footer>
+</body>
+</html>

@@ -1,0 +1,58 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createApp } from '../server.js';
+const sample = { productName: 'Cookies', store: 'Target', price: 4.25, currency: 'USD', unitSize: '12 oz', sourceUrl: 'https://example.com/item', notes: 'Check store.' };
+test('validates input, caches normalized lookups, and expires after six hours', async t => {
+  let calls = 0, time = 0;
+  const app = createApp({ lookup: async () => { calls++; return sample; }, now: () => time });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve)); t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = body => fetch(`${base}/api/find-price`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  assert.equal((await fetch(base)).status, 200);
+  assert.equal((await post({ store: '', item: 'cookies' })).status, 400);
+  assert.equal((await post({ store: 'Target', item: 'cookies', zip: 'wrong' })).status, 400);
+  const first = await (await post({ store: ' Target ', item: 'Cookies 12 oz', zip: '10001' })).json();
+  assert.equal(first.cached, false); assert.equal(first.price, 4.25);
+  const second = await (await post({ store: 'target', item: 'cookies   12 OZ', zip: '10001' })).json();
+  assert.equal(second.cached, true); assert.equal(calls, 1);
+  time = 6 * 60 * 60 * 1000;
+  assert.equal((await (await post({ store: 'target', item: 'cookies 12 oz', zip: '10001' })).json()).cached, false);
+  assert.equal(calls, 2);
+  await post({ store: 'target', item: 'cookies 24 oz', zip: '10001' }); assert.equal(calls, 3);
+});
+
+test('allows the configured Pages origin and rejects other browser origins', async t => {
+  const original = process.env.FRONTEND_ORIGIN;
+  process.env.FRONTEND_ORIGIN = 'https://example.github.io';
+  const server = createApp({ lookup: async () => sample }).listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => { server.close(); if (original === undefined) delete process.env.FRONTEND_ORIGIN; else process.env.FRONTEND_ORIGIN = original; });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const ok = await fetch(`${base}/api/find-price`, { method: 'OPTIONS', headers: { origin: 'https://example.github.io', 'access-control-request-method': 'POST' } });
+  assert.equal(ok.status, 204); assert.equal(ok.headers.get('access-control-allow-origin'), 'https://example.github.io');
+  const bad = await fetch(`${base}/api/find-price`, { method: 'OPTIONS', headers: { origin: 'https://other.example' } });
+  assert.equal(bad.status, 403); assert.equal(bad.headers.get('access-control-allow-origin'), null);
+  assert.equal((await fetch(`${base}/api/health`)).status, 200);
+});
+
+test('limits repeated requests to the public endpoint', async t => {
+  const server = createApp({ lookup: async () => sample }).listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve)); t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  for (let i = 0; i < 50; i++) assert.equal((await fetch(`${base}/api/find-price`, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({store:'Target',item:'cookies'}) })).status, 200);
+  assert.equal((await fetch(`${base}/api/find-price`, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({store:'Target',item:'cookies'}) })).status, 429);
+});
+
+test('nutrition endpoint validates, caches and reports upstream unavailability', async t => {
+  let calls=0, time=0;
+  const nutritionLookup=async item=>{calls++; return {status:item==='broken'?'unavailable':'ok',query:item,match:{name:item,caloriesPer100g:400},alternatives:[],warnings:[]};};
+  const server=createApp({nutritionLookup,now:()=>time}).listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve)); t.after(()=>server.close());
+  const base=`http://127.0.0.1:${server.address().port}`;
+  const post=item=>fetch(`${base}/api/nutrition`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({item})});
+  assert.equal((await post('')).status,400);
+  assert.equal((await post(' Candy ')).status,200); assert.equal((await post('candy')).status,200); assert.equal(calls,1);
+  time=6*60*60*1000; await post('candy'); assert.equal(calls,2);
+  assert.equal((await post('broken')).status,503);
+});
