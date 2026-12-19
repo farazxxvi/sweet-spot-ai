@@ -13,6 +13,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
   <script src="./nearby.js" defer></script>
   <script src="./nutrition-ui.js" defer></script>
+  <script src="./presentation.js" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -44,7 +45,18 @@
     </section>
     <section class="recent section-wrap" aria-labelledby="recent-title"><div class="recent-heading"><div><span class="section-kicker">BACK FOR MORE?</span><h2 id="recent-title">Recent searches<span class="accent">.</span></h2></div><button type="button" class="text-button" id="clear-recent" hidden>Clear history</button></div><div id="recent-list"><p class="empty">Your recent searches will appear here.</p></div></section>
     <section class="nutrition-section" id="nutrition" aria-labelledby="nutrition-title"><div class="nutrition-inner section-wrap"><div class="nutrition-intro"><span class="section-kicker">A LITTLE MORE TO KNOW</span><h2 id="nutrition-title">The details behind <em>your treat.</em></h2><p>Curious about nutrition? Search for a food to explore its nutrition information.</p><span class="nutrition-doodle" aria-hidden="true">✿</span></div><div class="nutrition-panel"><span class="panel-label">NUTRITION LOOKUP</span><h3>What’s on your mind?</h3><form id="nutrition-form" class="nutrition-form"><label class="visually-hidden" for="nutrition-query">Food or product name</label><input id="nutrition-query" name="query" placeholder="e.g. vanilla ice cream" maxlength="120" required><button id="nutrition-submit" type="submit">Look it up <span aria-hidden="true">↗</span></button></form><p class="nutrition-hint">Nutrition varies by product and serving size. Check the package for exact details.</p><div id="nutrition-status" class="status" role="status" aria-live="polite" hidden></div><div id="nutrition-results" aria-live="polite"></div></div></div></section>
-    <section class="presentation section-wrap" id="presentation" aria-labelledby="presentation-title"><div class="presentation-copy"><span class="section-kicker">THE STORY BEHIND THE SPOT</span><h2 id="presentation-title"> About <em>sweet spot.</em></h2></div><div class="presentation-placeholder"><span aria-hidden="true">♡</span><strong>Your story belongs here.</strong><p>Presentation photos and details can be added here.</p></div></section>
+    <section class="presentation section-wrap" id="presentation" aria-labelledby="presentation-title">
+      <div class="presentation-copy"><span class="section-kicker">THE STORY BEHIND THE SPOT</span><h2 id="presentation-title">About <em>SweetSpot.</em></h2><p>Discover the story behind SweetSpot.</p></div>
+      <div class="slideshow" id="presentation-slideshow" aria-label="About SweetSpot presentation" aria-roledescription="carousel">
+        <img id="presentation-slide" src="./slides/SS1.webp" width="1024" height="576" alt="SweetSpot: Life’s too short for boring sweets.">
+        <div class="slideshow-controls">
+          <button type="button" id="slide-previous" aria-label="Previous slide" disabled><span aria-hidden="true">←</span></button>
+          <span id="slide-status" aria-live="polite" aria-atomic="true">Slide 1 of 8</span>
+          <button type="button" id="slide-next" aria-label="Next slide"><span aria-hidden="true">→</span></button>
+          <button type="button" id="slide-fullscreen" class="slideshow-fullscreen" aria-label="Enter fullscreen" aria-pressed="false" title="Enter fullscreen"><span aria-hidden="true">⛶</span></button>
+        </div>
+      </div>
+    </section>
   </main>
   <footer><a class="footer-brand" href="#top"><span aria-hidden="true">✿</span> Sweet Spot </a><p>For the love of a little treat.</p><a href="#top">Back to top ↑</a></footer>
 </body>
