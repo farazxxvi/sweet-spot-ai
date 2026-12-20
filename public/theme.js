@@ -1,6 +1,6 @@
 (() => {
   const key = 'sweetspot.view';
-  let view = 'modern';
+  let view = 'classic';
   try { view = localStorage.getItem(key) || view; } catch {}
   const button = document.getElementById('theme-toggle');
   function render() {
