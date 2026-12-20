@@ -82,3 +82,41 @@ test('does not use missing, mismatched, liquid or invalid community nutrition da
   assert.equal(result.status, 'not_found');
   assert.equal(result.match, null);
 });
+
+test('selects a raw banana over dehydrated and overripe foods, regardless of USDA ordering', async () => {
+  let bananaSearches = 0;
+  const result = await findNutrition('banana', { apiKey: 'test', fetchImpl: async url => {
+    const term = url.searchParams.get('query');
+    if (term === 'banana') {
+      bananaSearches++;
+      assert.deepEqual(url.searchParams.getAll('dataType'), ['Foundation', 'SR Legacy']);
+      return { ok: true, json: async () => ({foods: [
+        food('Bananas, dehydrated, or banana powder', 346),
+        food('Bananas, overripe, raw', 89),
+        food('Bananas, raw', 89, { fdcId: 456 }),
+        food('Peppers, banana, raw', 27)
+      ]}) };
+    }
+    return { ok: true, json: async () => ({foods: []}) };
+  }});
+  assert.equal(result.status, 'ok');
+  assert.equal(result.match.name, 'Bananas, raw');
+  assert.equal(result.match.sourceUrl, 'https://fdc.nal.usda.gov/food-details/456/nutrients');
+  assert.equal(bananaSearches, 1);
+});
+
+test('does not present a banana-flavored product as a banana when generic data is unavailable', async () => {
+  const result = await findNutrition('banana', { apiKey: '', fetchImpl: async () => ({
+    ok: true, json: async () => ({hits: [{ code:'12345678', product_name:'Banana flavored frozen dessert', brands:['xx:other'], nutrition_data_per:'100g', nutriments:{'energy-kcal_100g':220} }]})
+  }) });
+  assert.equal(result.status, 'not_found');
+  assert.equal(result.match, null);
+});
+
+test('still accepts a one-word branded search that matches the brand itself', async () => {
+  const result = await findNutrition('snickers', { apiKey: '', fetchImpl: async () => ({
+    ok: true, json: async () => ({hits: [{ code:'12345678', product_name:'Snickers milk chocolate bar', brands:['xx:snickers'], nutrition_data_per:'100g', nutriments:{'energy-kcal_100g':488} }]})
+  }) });
+  assert.equal(result.status, 'ok');
+  assert.equal(result.match.name, 'Snickers milk chocolate bar');
+});

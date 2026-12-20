@@ -43,6 +43,11 @@ function matchingItem(title, item) {
   return requested.length > 0 && requested.every(word => titleWords.includes(word));
 }
 function validPrice(value) { return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 10000; }
+function explicitPrice(result) {
+  const shown = typeof result.price === 'string' && /^(?:US\s*)?\$\s*\d{1,4}(?:\.\d{2})?$/.test(result.price.trim());
+  const amount = shown ? Number(result.price.replace(/[^\d.]/g,'')) : null;
+  return validPrice(result.extracted_price) && amount === result.extracted_price ? amount : null;
+}
 function priceFromSnippet(result, item) {
   const content = String(result.content || '');
   // Reject ambiguous snippets, such as a sale alongside the old price.
@@ -75,6 +80,8 @@ function providerError(status, retryHeader) {
 }
 export function createPriceFinder({request = fetch, now = Date.now, serpKey = () => process.env.SERPAPI_API_KEY, tavilyKey = () => process.env.TAVILY_API_KEY} = {}) {
   const getSerp = sharedCache(15 * 60 * 1000, now);
+  // One product lookup per dessert, shared across every shop batch.
+  const getProduct = sharedCache(15 * 60 * 1000, now);
   const getTavily = sharedCache(15 * 60 * 1000, now);
   async function serpSearch(item, key) {
     const params = new URLSearchParams({engine:'google_shopping',q:item,gl:'us',hl:'en',api_key:key});
@@ -96,6 +103,16 @@ export function createPriceFinder({request = fetch, now = Date.now, serpKey = ()
     if (!Array.isArray(data?.results)) throw providerError(502);
     return data.results;
   }
+  async function productSearch(candidate, key) {
+    const params = new URLSearchParams({engine:'google_product',gl:'us',hl:'en',api_key:key});
+    if (typeof candidate.product_id === 'string' && /^\d{1,32}$/.test(candidate.product_id)) params.set('product_id',candidate.product_id);
+    else params.set('page_token',candidate.immersive_product_page_token);
+    const response = await request(`https://serpapi.com/search.json?${params}`,{signal:AbortSignal.timeout(30000)});
+    if (!response.ok) throw providerError(response.status,response.headers?.get?.('retry-after'));
+    const data = await response.json();
+    if (!data || data.error || (data.product_results !== undefined && (typeof data.product_results !== 'object' || !data.product_results))) throw providerError(502);
+    return data.product_results || {};
+  }
   return async ({item, stores}) => {
     const serp = serpKey(), tavily = tavilyKey();
     if (!serp && !tavily) throw Object.assign(new Error('Price service is not configured.'),{status:503});
@@ -108,18 +125,45 @@ export function createPriceFinder({request = fetch, now = Date.now, serpKey = ()
     const matches = stores.map(shop => {
       const candidates = shopping.flatMap(result => {
         if (result.multiple_sources || !sameSeller(result.source,shop) || !matchingItem(result.title,item)) return [];
-        const price = result.extracted_price, url = directUrl(result.link,shop) || directUrl(result.product_link,shop);
-        const shown = typeof result.price === 'string' && /^(?:US\s*)?\$\s*\d{1,4}(?:\.\d{2})?$/.test(result.price.trim());
-        const displayedAmount = shown ? Number(result.price.replace(/[^\d.]/g,'')) : null;
-        return validPrice(price) && displayedAmount === price && url ? [listed(shop,result.title,price,url)] : [];
+        const price = explicitPrice(result), url = directUrl(result.link,shop) || directUrl(result.product_link,shop);
+        return price && url ? [listed(shop,result.title,price,url)] : [];
       });
       return candidates.sort((a,b)=>a.price-b.price)[0] || null;
     });
+    // Google Shopping frequently links to a Google product page instead of a
+    // retailer. Fetch one matching product's offers, not one request per shop.
+    if (serpOK && matches.some(value=>!value)) {
+      const candidates = shopping.filter(result => matchingItem(result.title,item) && (
+        (typeof result.product_id === 'string' && /^\d{1,32}$/.test(result.product_id)) ||
+        (typeof result.immersive_product_page_token === 'string' && /^[A-Za-z0-9_+=\/-]{1,4096}$/.test(result.immersive_product_page_token))
+      ));
+      candidates.sort((a,b)=>Number(Boolean(b.multiple_sources))-Number(Boolean(a.multiple_sources)));
+      if (candidates.length) {
+        // Cache failures too, so a quota error does not trigger one retry per batch.
+        const product = await getProduct(cacheKey,async()=>{
+          try { return {data:await productSearch(candidates[0],serp)}; }
+          catch (error) { return {error}; }
+        });
+        if (product.error) serpError = product.error;
+        const data = product.data;
+        if (data && matchingItem(data.title,item) && Array.isArray(data.stores)) {
+          stores.forEach((shop,index)=>{
+            const offers = data.stores.flatMap(offer=>{
+              if (!sameSeller(offer.name,shop) || (offer.title && !matchingItem(offer.title,item))) return [];
+              const price = explicitPrice(offer), url = directUrl(offer.link,shop);
+              return price && url ? [listed(shop,offer.title || data.title,price,url)] : [];
+            });
+            if (matches[index]) offers.push(matches[index]);
+            matches[index] = offers.sort((a,b)=>a.price-b.price)[0] || null;
+          });
+        }
+      }
+    }
     if (tavily && matches.some(value=>!value)) {
       try { web = await getTavily(cacheKey,()=>tavilySearch(item,tavily)); tavilyOK = true; }
       catch (error) { tavilyError = error; }
     }
-    if (!serpOK && !tavilyOK) throw tavilyError || serpError || Object.assign(new Error('No provider available.'),{status:503});
+    if ((!serpOK || (serpError && !matches.some(Boolean))) && !tavilyOK) throw tavilyError || serpError || Object.assign(new Error('No provider available.'),{status:503});
     return stores.map((shop,index) => {
       if (matches[index]) return matches[index];
       const candidates = web.flatMap(result=>{

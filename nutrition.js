@@ -5,8 +5,33 @@ const OPEN_FOOD_FACTS = 'https://search.openfoodfacts.org/search';
 const ALTERNATIVES = ['strawberries raw', 'apples raw with skin', 'grapes raw'];
 const CAVEAT = 'Calories are only one part of nutrition. Compare portions, ingredients, allergies and dietary needs; lower calories do not automatically mean healthier.';
 
-function tokens(value) {
+function rawTokens(value) {
   return value.toLowerCase().replace(/['’]/g, '').match(/[a-z0-9]+/g) || [];
+}
+
+function tokens(value) {
+  return rawTokens(value).map(word => {
+    if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`;
+    if (word.length > 3 && word.endsWith('s') && !/(ss|us|is)$/.test(word)) return word.slice(0, -1);
+    return word;
+  });
+}
+
+// A one-word food search is ambiguous: "banana pudding" or "banana flavored"
+// is not the same food as a banana. Only accept a plain or raw name, or a
+// branded product where the brand itself is what the user searched for.
+function closeSingleWordMatch(query, name, brand = '') {
+  const words = tokens(query);
+  if (words.length !== 1) return true;
+  const nameWords = tokens(name);
+  if (nameWords.every(word => word === words[0] || word === 'raw') && nameWords.includes(words[0])) return true;
+  return tokens(brand).join(' ') === words[0] && !/\bflavou?r(?:ed)?\b/i.test(name);
+}
+
+function matchScore(match, query) {
+  const queryWords = new Set(tokens(query));
+  const extras = tokens(match.name).filter(word => !queryWords.has(word));
+  return (extras.includes('raw') ? 10 : 0) - extras.filter(word => word !== 'raw').length * 5;
 }
 
 function resultFromFood(food, query, { alternative = false } = {}) {
@@ -15,6 +40,7 @@ function resultFromFood(food, query, { alternative = false } = {}) {
   const searchWords = tokens(query).filter(word => word.length > 1);
   const descriptionWords = new Set(tokens(`${food.description} ${food.brandName || ''} ${food.brandOwner || ''}`));
   if (!searchWords.length || !searchWords.every(word => descriptionWords.has(word))) return null;
+  if (!closeSingleWordMatch(query, food.description, food.brandName || food.brandOwner || '')) return null;
   if (food.dataType === 'Branded' && !['g', 'grm'].includes(String(food.servingSizeUnit || '').toLowerCase())) return null;
   if (!['Branded', 'Foundation', 'SR Legacy', 'Survey (FNDDS)'].includes(food.dataType)) return null;
   const nutrients = Array.isArray(food.foodNutrients) ? food.foodNutrients : [];
@@ -45,6 +71,7 @@ function openFoodFactsMatch(product, query) {
   const queryWords = tokens(query);
   const nameWords = new Set(tokens(`${name} ${brands}`));
   if (!queryWords.length || !queryWords.every(word => nameWords.has(word))) return null;
+  if (!closeSingleWordMatch(query, name, brands)) return null;
   return { name: name.trim(), brand: brands || null, caloriesPer100g: calories,
     dataType: 'Open Food Facts', sourceUrl: `https://world.openfoodfacts.org/product/${code}`, kind: 'possible_match' };
 }
@@ -62,12 +89,12 @@ export async function findNutrition(query, options = {}) {
   const apiKey = options.apiKey ?? process.env.FDC_API_KEY ?? 'DEMO_KEY';
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
 
-  async function search(term, alternative = false) {
+  async function search(term, alternative = false, generic = false) {
     const url = new URL(API);
     url.searchParams.set('api_key', apiKey);
     url.searchParams.set('query', term);
     url.searchParams.set('pageSize', '25');
-    if (alternative) {
+    if (alternative || generic) {
       url.searchParams.append('dataType', 'Foundation');
       url.searchParams.append('dataType', 'SR Legacy');
     }
@@ -75,13 +102,19 @@ export async function findNutrition(query, options = {}) {
     if (!response.ok) throw new Error('FoodData Central request failed');
     const data = await response.json();
     if (!Array.isArray(data.foods)) throw new Error('Invalid FoodData Central response');
-    return data.foods.map(food => resultFromFood(food, term, { alternative })).find(Boolean) || null;
+    const matches = data.foods.map(food => resultFromFood(food, term, { alternative })).filter(Boolean);
+    return matches.sort((a, b) => matchScore(b, term) - matchScore(a, term))[0] || null;
   }
 
   let match = null;
   let usdaAvailable = Boolean(apiKey);
   if (apiKey) {
-    try { match = await search(query); }
+    try {
+      // USDA often ranks branded products first. Ask for generic foods first
+      // for simple food names, then fall back to the full catalog if needed.
+      if (tokens(query).length === 1) match = await search(query, false, true);
+      if (!match) match = await search(query);
+    }
     catch { usdaAvailable = false; }
   }
   if (match) {
@@ -95,7 +128,7 @@ export async function findNutrition(query, options = {}) {
   let openFoodFactsAvailable = false;
   try {
     const url = new URL(OPEN_FOOD_FACTS);
-    url.searchParams.set('q', tokens(query).join(' '));
+    url.searchParams.set('q', rawTokens(query).join(' '));
     url.searchParams.set('page_size', '25');
     url.searchParams.set('fields', 'code,product_name,brands,nutriments,quantity,nutrition_data_per');
     const response = await fetchImpl(url, { signal: AbortSignal.timeout(15000), headers: { Accept: 'application/json', 'User-Agent': 'SweetSpotAI/1.0 (https://github.com/farazxxvi/sweet-spot-ai)' } });

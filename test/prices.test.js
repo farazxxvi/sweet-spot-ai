@@ -50,3 +50,47 @@ test('coalesces simultaneous searches for the same dessert',async()=>{
   const [a,b]=await Promise.all([find({...input,stores:[shop('Walmart')]}),find({...input,stores:[shop('Target')]})]);
   assert.equal(calls,1);assert.equal(a[0].price,4);assert.equal(b[0].price,null);
 });
+
+test('loads one Google product for all batches and accepts only direct matching offers',async()=>{
+  let shoppingCalls=0,productCalls=0;
+  const request=async url=>{
+    const params=new URL(url).searchParams;
+    if(params.get('engine')==='google_shopping'){
+      shoppingCalls++;
+      return response({shopping_results:[{title:'Oreo cookies 13 oz',product_id:'123456789',multiple_sources:true,product_link:'https://www.google.com/shopping/product/123'}]});
+    }
+    assert.equal(params.get('engine'),'google_product');assert.equal(params.get('product_id'),'123456789');
+    productCalls++; await new Promise(resolve=>setTimeout(resolve,5));
+    return response({product_results:{title:'Oreo cookies 13 oz',stores:[
+      {name:'Walmart',title:'Oreo cookies 13 oz',price:'$4.00',extracted_price:4,link:walmart.link},
+      {name:'CVS Pharmacy',title:'Oreo cookies 13 oz',price:'$5.25',extracted_price:5.25,link:cvs.url},
+      {name:'Target',title:'Oreo cookies 13 oz',price:'$2.00',extracted_price:3,link:'https://www.target.com/p/oreo-cookies/12345'},
+      {name:'Target',title:'Chocolate cake',price:'$2.00',extracted_price:2,link:'https://www.target.com/p/cake/12345'},
+      {name:'Target',title:'Oreo cookies',price:'$2.00',extracted_price:2,link:'https://wrong.example/oreo'}
+    ]}});
+  };
+  const find=createPriceFinder({request,serpKey:()=> 'x',tavilyKey:()=>''});
+  const [first,second]=await Promise.all([find(input),find({...input,stores:[shop('Target'),shop('Walmart')]})]);
+  assert.deepEqual(first.map(row=>row.price),[4,5.25]);
+  assert.deepEqual(second.map(row=>row.price),[null,4]);
+  assert.equal(first[0].sourceUrl,walmart.link);assert.equal(shoppingCalls,1);assert.equal(productCalls,1);
+});
+
+test('does not retry product quota failures for each shop batch',async()=>{
+  let productCalls=0;
+  const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async url=>{
+    if(new URL(url).searchParams.get('engine')==='google_shopping') return response({shopping_results:[{title:'Oreo cookies',product_id:'123'}]});
+    productCalls++;return response({},429);
+  }});
+  await assert.rejects(find(input),error=>error.status===429);
+  await assert.rejects(find(input),error=>error.status===429);
+  assert.equal(productCalls,1);
+});
+
+test('does not accept product offers when the product does not match the request',async()=>{
+  const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async url=>{
+    if(new URL(url).searchParams.get('engine')==='google_shopping') return response({shopping_results:[{title:'Oreo cookies',product_id:'123'}]});
+    return response({product_results:{title:'Chocolate cake',stores:[{name:'Walmart',title:'Oreo cookies',price:'$4.00',extracted_price:4,link:walmart.link}]}});
+  }});
+  assert.equal((await find(input))[0].price,null);
+});
