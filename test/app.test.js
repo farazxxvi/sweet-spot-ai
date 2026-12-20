@@ -64,3 +64,18 @@ test('waits and retries the same batch when the price service asks it to slow do
   await els['#search-form'].listeners.submit({preventDefault(){}});
   assert.equal(calls,2); assert.deepEqual(waits,[2000]); assert.equal(updates[0].price,4); assert.match(els['#status'].textContent,/Finished checking/);
 });
+
+test('retries a temporary provider failure without discarding the batch', async () => {
+  const ids=['#search-form','#status','#result','#submit','#recent-list','#clear-recent'];
+  const els=Object.fromEntries(ids.map(id=>[id,new Element()]));
+  els['#search-form'].elements={namedItem:()=>({value:'Cookies'})}; els['#search-form'].reportValidity=()=>true; els['#submit'].firstElementChild=new Element();
+  let calls=0; const waits=[]; const updates=[];
+  const window={SWEET_TREAT_API_BASE:'https://api.example',findNearbyShops:async()=>[{name:'Target'}],updateNearbyPrice:(i,result)=>updates.push(result)};
+  const fetch=async()=>++calls===1?{ok:false,status:502,json:async()=>({error:'Temporary error'})}:{ok:true,json:async()=>({results:[{price:4,productName:'Cookies',sourceUrl:'https://target.com/p/cookies'}]})};
+  const document={querySelector:s=>els[s],createElement:()=>new Element()};
+  const localStorage={getItem:()=>null,setItem:()=>{},removeItem:()=>{}};
+  const timers=(fn,ms)=>{if(ms===20000){waits.push(ms);queueMicrotask(fn);}return 1;};
+  vm.runInNewContext(await readFile(new URL('../public/app.js',import.meta.url),'utf8'),{window,document,localStorage,location:{hostname:'localhost'},fetch,AbortController,setTimeout:timers,clearTimeout:()=>{},Intl,URL,console});
+  await els['#search-form'].listeners.submit({preventDefault(){}});
+  assert.equal(calls,2);assert.deepEqual(waits,[20000]);assert.equal(updates[0].price,4);
+});

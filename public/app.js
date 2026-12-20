@@ -48,13 +48,18 @@ async function lookup(entry, groups, zip) {
   } finally { clearTimeout(timer); }
 }
 async function lookupWithRetry(entry, batch, zip) {
-  for (let attempts = 0; ; attempts++) {
+  let rateRetries = 0, temporaryRetries = 0;
+  while (true) {
     try { return await lookup(entry, batch, zip); }
     catch (error) {
       const seconds = Number(error.retryAfterSeconds);
-      if (error.status !== 429 || !Number.isFinite(seconds) || seconds < 1 || seconds > 120 || attempts >= 5) throw error;
-      showStatus(`Taking a short break to stay within the search limit. Retrying in ${Math.ceil(seconds)} seconds…`);
-      await new Promise(resolve => setTimeout(resolve, Math.ceil(seconds) * 1000));
+      if (error.status === 429 && Number.isFinite(seconds) && seconds >= 1 && seconds <= 120 && rateRetries++ < 5) {
+        showStatus(`Taking a short break to stay within the search limit. Retrying in ${Math.ceil(seconds)} seconds…`);
+        await new Promise(resolve => setTimeout(resolve, Math.ceil(seconds) * 1000));
+      } else if (error.status === 502 && temporaryRetries++ < 1) {
+        showStatus('The price service had a temporary problem. Retrying in 20 seconds…');
+        await new Promise(resolve => setTimeout(resolve, 20000));
+      } else throw error;
     }
   }
 }
@@ -110,6 +115,7 @@ form.addEventListener('submit', async event => {
       }
     }
     if (stoppedForLimit) showStatus('Price searches stopped because the service reached a rate limit or quota. Wait and try again.', true);
+    else if (errors) showStatus(`Search completed, but ${errors} shop ${errors === 1 ? 'lookup' : 'lookups'} failed. Try again later.`, true);
     else showStatus(`Finished checking ${shops.length} nearby ${shops.length === 1 ? 'shop' : 'shops'}. Check each retailer for the latest details.`);
     const key = entry.item.toLowerCase();
     writeStorage(HISTORY_KEY, [entry, ...history().filter(x => x.item.toLowerCase() !== key)].slice(0, 6)); renderHistory();
