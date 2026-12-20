@@ -130,7 +130,6 @@ export function createPriceFinder({request = fetch, now = Date.now, serpKey = ()
       try { shopping = await getSerp(cacheKey,()=>serpSearch(item,serp)); serpOK = true; }
       catch (error) { serpError = error; }
     }
-    console.info('Price diagnostic:', JSON.stringify({serpConfigured: Boolean(serp), tavilyConfigured: Boolean(tavily), serpOK, shoppingCount: shopping.length, examples: shopping.slice(0, 40).map(r => ({ title: r.title, source: r.source, multiple: Boolean(r.multiple_sources), hasId: Boolean(r.product_id), hasToken: Boolean(r.immersive_product_page_token), hasLink: Boolean(r.link), price: r.price }))}));
     const matches = stores.map(shop => {
       const candidates = shopping.flatMap(result => {
         if (result.multiple_sources || !sameSeller(result.source,shop) || !matchingItem(result.title,item)) return [];
@@ -159,7 +158,6 @@ export function createPriceFinder({request = fetch, now = Date.now, serpKey = ()
         });
         if (product.error) serpError = product.error;
         const data = product.data;
-        console.info('Product diagnostic:', JSON.stringify({hasError: Boolean(product.error), status: product.error?.status, title: data?.title, offers: data?.stores?.map(s => ({name:s.name,title:s.title,price:s.price,hasLink:Boolean(s.link)})).slice(0, 10)}));
         if (data && matchingItem(data.title,item) && Array.isArray(data.stores)) {
           stores.forEach((shop,index)=>{
             const offers = data.stores.flatMap(offer=>{
