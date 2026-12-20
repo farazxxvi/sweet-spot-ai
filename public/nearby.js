@@ -10,6 +10,9 @@
   let priceSlots = [];
   let shopCards = [];
   let searchGeneration = 0;
+  let lastPosition = null;
+  const portJefferson = { coords: { latitude: 40.9457, longitude: -73.0611 } };
+  let locationLabel = 'Port Jefferson, NY';
 
   function majorShop(shop) {
     const name = shop.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -18,7 +21,8 @@
   }
 
   function compareShops(a, b) {
-    return Number(b.hasPrice) - Number(a.hasPrice) || Number(majorShop(b.shop)) - Number(majorShop(a.shop))
+    return Number(b.hasPrice) - Number(a.hasPrice)
+      || (a.hasPrice && b.hasPrice ? (a.price - b.price) : Number(majorShop(b.shop)) - Number(majorShop(a.shop)))
       || a.shop.distance - b.shop.distance || a.shop.name.localeCompare(b.shop.name);
   }
 
@@ -52,11 +56,19 @@
     return link;
   }
 
+  function shopPopup(shop) {
+    const popup = document.createElement('div');
+    const name = document.createElement('strong');
+    name.textContent = shop.name;
+    popup.append(name, document.createElement('br'), externalLink('Open in Google Maps ↗', `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${shop.name} ${shop.lat},${shop.lon}`)}`));
+    return popup;
+  }
+
   function setupMap() {
     if (!window.L) return false;
     try {
       if (!map) {
-        map = L.map(mapElement, { scrollWheelZoom: false }).setView([40.7128, -74.0060], 11);
+        map = L.map(mapElement, { scrollWheelZoom: false }).setView([40.9457, -73.0611], 11);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
           maxZoom: 19,
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -78,7 +90,7 @@
       if (mapReady) {
         mapElement.hidden = false;
         markers.clearLayers();
-        L.circleMarker([lat, lon], { radius: 8, color: '#c93270', fillOpacity: 0.8 }).bindPopup(defaultLocation ? 'New York preview' : 'Your location').addTo(markers);
+        L.circleMarker([lat, lon], { radius: 8, color: '#c93270', fillOpacity: 0.8 }).bindPopup(locationLabel).addTo(markers);
         mapElement.setAttribute('aria-label', preview ? 'Map showing nearby shops' : 'Map showing shops with a found price');
         map.setView([lat, lon], 13);
         requestAnimationFrame(() => map.invalidateSize());
@@ -102,12 +114,10 @@
       let marker = null;
       if (preview && mapReady) {
         try {
-          const popup = document.createElement('strong');
-          popup.textContent = shop.name;
-          marker = L.marker([shop.lat, shop.lon]).bindPopup(popup).addTo(markers);
+          marker = L.marker([shop.lat, shop.lon]).bindPopup(shopPopup(shop)).addTo(markers);
         } catch {}
       }
-      shopCards.push({ shop, card, marker, hasPrice: false });
+      shopCards.push({ shop, card, marker, hasPrice: false, price: null });
       const controls = document.createElement('div');
       controls.className = 'nearby-actions';
       controls.append(externalLink('Directions ↗', `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${shop.lat},${shop.lon}`)}`));
@@ -163,49 +173,57 @@
     const entry = shopCards[index];
     if (!slot || !entry) return;
     const hasPrice = result.hasPrice === true;
+    const changed = hasPrice !== entry.hasPrice || (hasPrice && entry.price !== result.price);
+    entry.price = hasPrice && Number.isFinite(result.price) ? result.price : null;
     if (hasPrice !== entry.hasPrice) {
       entry.hasPrice = hasPrice;
       if (markers && entry.marker) { markers.removeLayer(entry.marker); entry.marker = null; }
       if (hasPrice && markers && window.L) {
         try {
-          const popup = document.createElement('strong');
-          popup.textContent = entry.shop.name;
-          entry.marker = L.marker([entry.shop.lat, entry.shop.lon]).bindPopup(popup).addTo(markers);
+          entry.marker = L.marker([entry.shop.lat, entry.shop.lon]).bindPopup(shopPopup(entry.shop)).addTo(markers);
         } catch { entry.marker = null; }
       }
-      reorderShops();
     }
+    if (changed) reorderShops();
     slot.replaceChildren();
     const message = document.createElement('span');
     message.textContent = typeof result.text === 'string' ? result.text : 'Price unavailable.';
     slot.append(message);
     const url = safeWebsite(result.sourceUrl);
     if (url) slot.append(document.createTextNode(' '), externalLink('View price source ↗', url));
-    if (typeof result.searchSuggestions === 'string' && result.searchSuggestions.trim()) {
-      const frame = document.createElement('iframe');
-      frame.className = 'search-suggestions';
-      frame.title = 'Google Search suggestions';
-      frame.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
-      frame.setAttribute('referrerpolicy', 'no-referrer');
-      frame.srcdoc = result.searchSuggestions;
-      slot.append(frame);
-    }
+
   };
 
-  window.findNearbyShops = async ({ preview = false, defaultLocation = false } = {}) => {
+  window.findNearbyShops = async ({ preview = false, defaultLocation = false, zip = '', useDevice = false } = {}) => {
     const generation = ++searchGeneration;
     list.replaceChildren();
     if (markers) markers.clearLayers();
     priceSlots = [];
     shopCards = [];
-    if (!defaultLocation && (!window.isSecureContext || !navigator.geolocation)) {
-      const message = 'Location needs a secure HTTPS site and a browser that supports location.';
-      status.textContent = message;
-      throw new Error(message);
-    }
-    status.textContent = defaultLocation ? 'Loading a New York shop preview…' : 'Waiting for your location permission…';
+    status.textContent = 'Finding your search area…';
     try {
-      const position = defaultLocation ? { coords: { latitude: 40.758, longitude: -73.9855 } } : await locate();
+      let position = portJefferson;
+      const enteredZip = defaultLocation ? '' : String(zip || document.getElementById('zip')?.value || '').trim();
+      if (enteredZip) {
+        if (!/^\d{5}$/.test(enteredZip)) throw new Error('invalid-zip');
+        const response = await fetch(`https://api.zippopotam.us/us/${enteredZip}`);
+        if (!response.ok) throw new Error('invalid-zip');
+        const data = await response.json();
+        const place = data.places?.[0];
+        if (!place) throw new Error('invalid-zip');
+        position = { coords: { latitude: Number(place.latitude), longitude: Number(place.longitude) } };
+        locationLabel = `${place['place name'] || 'ZIP'} ${enteredZip}`;
+      } else if (useDevice) {
+        if (!window.isSecureContext || !navigator.geolocation) throw new Error('location-unsupported');
+        position = await locate();
+        lastPosition = position;
+        locationLabel = 'Your approximate location';
+      } else if (!defaultLocation && lastPosition) {
+        position = lastPosition;
+        locationLabel = 'Your approximate location';
+      } else {
+        locationLabel = 'Port Jefferson, NY';
+      }
       if (generation !== searchGeneration) return [];
       const lat = position.coords?.latitude;
       const lon = position.coords?.longitude;
@@ -226,13 +244,15 @@
           return { name, type, lat: shopLat, lon: shopLon, distance: distanceMiles(lat, lon, shopLat, shopLon), website: safeWebsite(element.tags?.website || element.tags?.['contact:website']) };
       }).filter(Boolean).sort((a, b) => compareShops({shop:a, hasPrice:false}, {shop:b, hasPrice:false})).slice(0, 100);
       const mapReady = showShops(shops, lat, lon, preview, defaultLocation);
-      status.textContent = shops.length ? `${defaultLocation ? 'New York preview: ' : ''}Found ${shops.length} possible ${shops.length === 1 ? 'shop' : 'shops'} nearby (up to 100). ${preview ? 'Search for a treat to check prices.' : 'Price searches may take time and use API requests.'} Stock is not verified.` : 'No named shops found within 5 km. Map data may be incomplete.';
+      status.textContent = shops.length ? `${locationLabel}: Found ${shops.length} possible ${shops.length === 1 ? 'shop' : 'shops'} nearby (up to 100). ${preview ? 'Search for a treat to check prices.' : 'Price searches may take time and use API requests.'} Stock is not verified.` : 'No named shops found within 5 km. Map data may be incomplete.';
       if (!mapReady && shops.length) status.textContent += ' The map could not load, but the shop list is available.';
       return shops;
     } catch (error) {
       if (generation !== searchGeneration) return [];
       let message;
-      if (error?.code === 1) message = 'Location access was declined. Allow location in your browser settings to find nearby shops.';
+      if (error?.message === 'invalid-zip') message = 'Please enter a valid US ZIP code.';
+      else if (error?.message === 'location-unsupported') message = 'Your browser cannot provide a location. Enter a ZIP code instead.';
+      else if (error?.code === 1) message = 'Location access was declined. Allow location in your browser settings to find nearby shops.';
       else if (error?.code === 2 || error?.code === 3 || error?.message === 'invalid-location') message = 'Your location could not be determined. Please try again.';
       else if (error?.message === 'rate-limit') message = 'The shop search service is busy. Please wait a little and try again.';
       else message = 'We couldn’t load nearby shops. Check your connection and try again.';
@@ -245,18 +265,10 @@
   if (locateButton) {
     locateButton.addEventListener('click', async () => {
       locateButton.disabled = true;
-      const pending = window.findNearbyShops({ preview: true });
+      const pending = window.findNearbyShops({ preview: true, useDevice: true });
       const generation = searchGeneration;
       try { await pending; } catch {} finally { if (generation === searchGeneration) locateButton.disabled = false; }
     });
-    // Use a neutral city preview until a visitor has allowed their own location.
-    (async () => {
-      let granted = false;
-      try { granted = (await navigator.permissions?.query({ name: 'geolocation' }))?.state === 'granted'; } catch {}
-      // A user action may have started another search while permission was checked.
-      if (searchGeneration === 0) {
-        try { await window.findNearbyShops({ preview: true, defaultLocation: !granted }); } catch {}
-      }
-    })();
+    window.findNearbyShops({ preview: true, defaultLocation: true }).catch(() => {});
   }
 })();

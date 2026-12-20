@@ -43,18 +43,18 @@ test('nearby search orders shops and displays matching price results', async () 
   assert.equal(els['nearby-list'].children[0].children[2].children[0].textContent, 'Online price: $4.00');
   assert.match(String(getSent()[1].body), /confectionery/);
 });
-test('priced shops rise above unpriced shops, major shops lead each group, and only priced shops get pins', async () => {
+test('priced shops rise above unpriced shops, cheapest prices lead and only priced shops get pins', async () => {
   const { els, window, layerGroup } = await build({ withMap: true });
   const names = () => els['nearby-list'].children.map(card => card.children[0].textContent);
   const pins = () => layerGroup.items.filter(item => item.kind === 'shop');
   await window.findNearbyShops();
   assert.deepEqual(names(), ['Grocery', 'Candy Shop']);
   assert.equal(pins().length, 0);
-  window.updateNearbyPrice(1, { text: '$2', hasPrice: true });
+  window.updateNearbyPrice(1, { text: '$2', hasPrice: true, price: 2 });
   assert.deepEqual(names(), ['Candy Shop', 'Grocery']);
   assert.equal(pins().length, 1);
-  window.updateNearbyPrice(0, { text: '$3', hasPrice: true });
-  assert.deepEqual(names(), ['Grocery', 'Candy Shop']);
+  window.updateNearbyPrice(0, { text: '$3', hasPrice: true, price: 3 });
+  assert.deepEqual(names(), ['Candy Shop', 'Grocery']);
   assert.equal(pins().length, 2);
   window.updateNearbyPrice(1, { text: 'Unavailable', hasPrice: false });
   assert.equal(pins().length, 1);
@@ -72,7 +72,7 @@ test('recognizes a major chain even when tagged as a variety store', async () =>
   assert.deepEqual(Array.from(shops, shop=>shop.name), ['Target','Corner Mini Mart']);
 });
 test('declined permission is handled without sending location', async () => {
-  const { els, window, getSent } = await build({ positionError: { code: 1 } }); await assert.rejects(() => window.findNearbyShops(), /declined/i);
+  const { els, window, getSent } = await build({ positionError: { code: 1 } }); await assert.rejects(() => window.findNearbyShops({ useDevice: true }), /declined/i);
   assert.match(els['nearby-status'].textContent, /declined/i); assert.equal(getSent(), undefined);
 });
 test('nearby search retries another service after an upstream failure', async () => {

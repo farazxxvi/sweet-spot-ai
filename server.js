@@ -1,5 +1,5 @@
 import express from 'express';
-import { findWithSerper } from './serper.js';
+import { findWithGroq } from './groq.js';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { findNutrition } from './nutrition.js';
@@ -8,12 +8,14 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const TTL = 6 * 60 * 60 * 1000;
 const normalize = (value) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 
-export function createApp({ lookup = findWithSerper, nutritionLookup = findNutrition, now = Date.now } = {}) {
+export function createApp({ lookup = async ({store,item,zip}) => (await findWithGroq({item,zip,stores:[{name:store}]}))[0], batchLookup = findWithGroq, nutritionLookup = findNutrition, now = Date.now } = {}) {
   const app = express();
   const cache = new Map();
   const requests = new Map();
   const nutritionRequests = new Map();
   const nutritionCache = new Map();
+  const batchCache = new Map();
+  const batchRequests = new Map();
   const frontendOrigin = process.env.FRONTEND_ORIGIN?.trim().replace(/\/$/, '');
   if (process.env.RENDER) app.set('trust proxy', 1);
   // CORS controls browser access; it is not authentication or an abuse barrier.
@@ -86,8 +88,35 @@ export function createApp({ lookup = findWithSerper, nutritionLookup = findNutri
       return res.json({ ...result, cached: false });
     } catch (error) {
       console.error('Price lookup failed:', error?.status || error?.message || 'unknown error');
-      if (Number(error?.status) === 429) return res.status(429).json({ error: 'The price search service is rate-limited or has reached its quota. Try again later and check Serper credits and usage.' });
-      return res.status(error.status === 503 ? 503 : 502).json({ error: error.status === 503 ? 'The price service needs a valid SERPER_API_KEY in its server settings.' : 'The price lookup failed. Check your API key, quota, and connection, then try again.' });
+      if (Number(error?.status) === 429) return res.status(429).json({ error: 'The price search service is rate-limited or has reached its quota. Try again later.' });
+      return res.status(error.status === 503 ? 503 : 502).json({ error: error.status === 503 ? 'The price service needs a valid API key in its server settings.' : 'The price lookup failed. Check your API key, quota, and connection, then try again.' });
+    }
+  });
+  app.post('/api/find-prices', async (req, res) => {
+    const { item, stores, zip = '' } = req.body ?? {};
+    if (typeof item !== 'string' || !item.trim() || item.length > 150 || typeof zip !== 'string' || (zip && !/^\d{5}$/.test(zip)) || !Array.isArray(stores) || !stores.length || stores.length > 12 || stores.some(s => !s || typeof s.name !== 'string' || !s.name.trim() || s.name.length > 120 || (s.website != null && (typeof s.website !== 'string' || s.website.length > 500)))) {
+      return res.status(400).json({error:'Enter a dessert, up to 12 shops, and a valid ZIP code.'});
+    }
+    const clean = {item:item.trim(), zip, stores:stores.map(s=>({name:s.name.trim(),website:s.website || null}))};
+    const key = JSON.stringify(clean);
+    const prior = batchCache.get(key);
+    if (prior && now() - prior.at < 30 * 60 * 1000) return res.json({results:prior.results,cached:true});
+    if (prior) batchCache.delete(key);
+    const current=now(), ip=req.ip || 'unknown';
+    for (const [client,value] of batchRequests) if (current >= value.reset) batchRequests.delete(client);
+    const limit=batchRequests.get(ip) || {count:0,reset:current+15*60*1000};
+    if (limit.count >= 24) return res.status(429).json({error:'Too many searches. Please try again later.'});
+    limit.count++; batchRequests.set(ip,limit);
+    if (batchRequests.size > 5000) batchRequests.delete(batchRequests.keys().next().value);
+    try {
+      const results = await batchLookup(clean);
+      if (!Array.isArray(results) || results.length !== clean.stores.length) throw new Error('Unexpected result');
+      if (batchCache.size >= 200) batchCache.delete(batchCache.keys().next().value);
+      batchCache.set(key,{at:now(),results});
+      return res.json({results,cached:false});
+    } catch(error) {
+      const code = error?.status === 429 ? 429 : error?.status === 503 ? 503 : 502;
+      return res.status(code).json({error:code === 429 ? 'The price service has reached a usage limit. Please try again later.' : code === 503 ? 'The price service is not configured or needs a valid key.' : 'Prices could not be loaded. Please try again.'});
     }
   });
   app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars

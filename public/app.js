@@ -6,7 +6,7 @@ const recentList = document.querySelector('#recent-list');
 const clearButton = document.querySelector('#clear-recent');
 const HISTORY_KEY = 'sweetspot.nearby-history.v2';
 const API_BASE = (window.SWEET_TREAT_API_BASE || '').trim().replace(/\/$/, '');
-const CONCURRENCY = 4;
+const BATCH_SIZE = 12;
 const locateButton = document.querySelector('#show-nearby');
 function readStorage(key, fallback) { try { const value = localStorage.getItem(key); return value === null ? fallback : JSON.parse(value); } catch { return fallback; } }
 function writeStorage(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} }
@@ -27,12 +27,9 @@ function renderHistory() {
 clearButton.addEventListener('click', () => { removeStorage(HISTORY_KEY); renderHistory(); });
 function showStatus(message, isError = false) { status.textContent = message; status.className = `status${isError ? ' error' : ''}`; status.hidden = !message; }
 function displayPrice(data) {
-  if (typeof data.price !== 'number' || !Number.isFinite(data.price) || data.price < 0) return 'No current price confirmed.';
-  let value;
-  try { value = data.currency ? new Intl.NumberFormat(undefined, { style:'currency', currency:data.currency }).format(data.price) : `${data.price.toFixed(2)} (currency unspecified)`; }
-  catch { value = `${data.price.toFixed(2)} ${data.currency || ''}`; }
-  const name = typeof data.productName === 'string' && data.productName.trim() ? `${data.productName.trim()} — ` : '';
-  return `Online listing: ${name}${value}${data.unitSize ? ` · ${data.unitSize}` : ''}. ${data.notes || 'Check the retailer for current details.'}${data.cached ? ' (Cached, up to 6 hours old.)' : ''}`;
+  if (typeof data.price !== 'number' || !Number.isFinite(data.price) || data.price <= 0) return 'Price unavailable.';
+  const value = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(data.price);
+  return `${value}${data.productName ? ` · ${data.productName}` : ''}`;
 }
 function renderSummary(found, missing, errors, total, skipped = 0) {
   resultBox.replaceChildren();
@@ -41,10 +38,10 @@ function renderSummary(found, missing, errors, total, skipped = 0) {
   const summary = document.createElement('p'); summary.className = 'result-notes'; summary.textContent = `${found} ${found === 1 ? 'price' : 'prices'} found · ${missing} unavailable · ${errors} ${errors === 1 ? 'lookup' : 'lookups'} failed${skipped ? ` · ${skipped} not checked` : ''}, out of ${total} nearby ${total === 1 ? 'shop' : 'shops'}. Online prices and local availability may differ.`;
   card.append(heading, summary); resultBox.append(card); resultBox.hidden = false;
 }
-async function lookup(entry, shop) {
+async function lookup(entry, groups, zip) {
   const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 120000);
   try {
-    const response = await fetch(`${API_BASE}/api/find-price`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({store:shop.name, item:entry.item, zip:''}), signal:controller.signal });
+    const response = await fetch(`${API_BASE}/api/find-prices`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({item:entry.item, zip, stores: groups.map(group => ({name:group.shop.name, website:group.shop.website || null}))}), signal:controller.signal });
     let data; try { data = await response.json(); } catch { throw new Error('The price service returned an unexpected response.'); }
     if (!response.ok) throw Object.assign(new Error(data.error || 'Price lookup failed.'), { status: response.status });
     return data;
@@ -57,9 +54,10 @@ form.addEventListener('submit', async event => {
   if (!API_BASE && location.hostname.endsWith('github.io')) { showStatus('The hosted price service is not configured yet. Add its URL to public/config.js.', true); return; }
   if (typeof window.findNearbyShops !== 'function') { showStatus('The nearby shop search did not load. Refresh the page and try again.', true); return; }
   submit.disabled = true; if (locateButton) locateButton.disabled = true; submit.firstElementChild.textContent = 'Finding nearby prices…'; resultBox.hidden = true;
-  showStatus('First, allow location access so we can find nearby shops.');
+  const zip = (document.querySelector('#zip')?.value || '').trim();
+  showStatus('Finding nearby shops…');
   try {
-    const shops = await window.findNearbyShops();
+    const shops = await window.findNearbyShops({ zip });
     if (!shops.length) { showStatus('No nearby shops were found. Try another location or check back later.'); return; }
     // Reuse an online seller result for branches with exactly the same name.
     const groups = new Map();
@@ -69,32 +67,37 @@ form.addEventListener('submit', async event => {
       groups.get(key).indexes.push(index);
     });
     const searches = [...groups.values()];
-    let next = 0, done = 0, found = 0, missing = 0, errors = 0, stoppedForLimit = false;
-    showStatus(`Looking for “${entry.item}” at ${shops.length} nearby shops. This may take a while.`);
-    async function worker() {
-      while (!stoppedForLimit && next < searches.length) {
-        const group = searches[next++];
-        try {
-          const data = await lookup(entry, group.shop);
-          const hasPrice = typeof data.price === 'number' && Number.isFinite(data.price) && data.price >= 0;
+    let done = 0, found = 0, missing = 0, errors = 0, stoppedForLimit = false;
+    showStatus(`Looking for “${entry.item}” at ${shops.length} nearby shops.`);
+    for (let next = 0; next < searches.length; next += BATCH_SIZE) {
+      const batch = searches.slice(next, next + BATCH_SIZE);
+      try {
+        const response = await lookup(entry, batch, zip);
+        if (!Array.isArray(response.results) || response.results.length !== batch.length) throw new Error('The price service returned an unexpected response.');
+        batch.forEach((group, i) => {
+          const data = response.results[i] || {};
+          const hasPrice = typeof data.price === 'number' && Number.isFinite(data.price) && data.price > 0 && typeof data.sourceUrl === 'string';
           if (hasPrice) found += group.indexes.length; else missing += group.indexes.length;
-          for (const index of group.indexes) window.updateNearbyPrice(index, { text: displayPrice(data), sourceUrl: data.sourceUrl, searchSuggestions: data.searchSuggestions, hasPrice });
-        } catch (error) {
+          for (const index of group.indexes) window.updateNearbyPrice(index, { text: displayPrice(data), sourceUrl: hasPrice ? data.sourceUrl : null, hasPrice, price: data.price });
+        });
+      } catch (error) {
+        for (const group of batch) {
           errors += group.indexes.length;
           for (const index of group.indexes) window.updateNearbyPrice(index, { text: error.name === 'AbortError' ? 'Price search timed out.' : (error.message || 'Price lookup failed.') });
-          if (error.status === 429) stoppedForLimit = true;
         }
-        done += group.indexes.length; showStatus(`Checked ${done} of ${shops.length} shops. Prices and stock can vary by location.`); renderSummary(found, missing, errors, shops.length);
+        if (error.status === 429) stoppedForLimit = true;
+      }
+      done += batch.reduce((count, group) => count + group.indexes.length, 0);
+      showStatus(`Checked ${done} of ${shops.length} shops. Prices and stock can vary by location.`);
+      renderSummary(found, missing, errors, shops.length);
+      if (stoppedForLimit) {
+        for (const group of searches.slice(next + BATCH_SIZE)) for (const index of group.indexes) window.updateNearbyPrice(index, { text: 'Not checked because the price service reached a limit.' });
+        renderSummary(found, missing, errors, shops.length, shops.length - done);
+        break;
       }
     }
-    await Promise.all(Array.from({length:Math.min(CONCURRENCY, searches.length)}, () => worker()));
-    if (stoppedForLimit) {
-      for (const group of searches.slice(next)) for (const index of group.indexes) window.updateNearbyPrice(index, { text: 'Not checked because the price service reached a limit.' });
-      renderSummary(found, missing, errors, shops.length, shops.length - done);
-      showStatus('Price searches stopped because the service reached a rate limit or quota. Wait and try again, or check your Serper credits and usage.', true);
-    } else {
-      showStatus(`Finished checking ${shops.length} nearby ${shops.length === 1 ? 'shop' : 'shops'}. Check each source for the latest details.`);
-    }
+    if (stoppedForLimit) showStatus('Price searches stopped because the service reached a rate limit or quota. Wait and try again.', true);
+    else showStatus(`Finished checking ${shops.length} nearby ${shops.length === 1 ? 'shop' : 'shops'}. Check each retailer for the latest details.`);
     const key = entry.item.toLowerCase();
     writeStorage(HISTORY_KEY, [entry, ...history().filter(x => x.item.toLowerCase() !== key)].slice(0, 6)); renderHistory();
   } catch (error) { showStatus(error.message || 'Could not find nearby shops. Please try again.', true); }
