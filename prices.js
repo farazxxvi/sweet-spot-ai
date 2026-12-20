@@ -68,35 +68,57 @@ function priceFromSnippet(result, item) {
 function empty(shop, item) { return {store:shop.name,productName:item,price:null,currency:null,sourceUrl:null,notes:'No direct price found.'}; }
 function listed(shop, name, price, url) { return {store:shop.name,productName:name.slice(0,200),price,currency:'USD',sourceUrl:url,notes:'Check the retailer for current price and availability.'}; }
 
-function sharedCache(ttlMs, now) {
+function sharedCache(ttlMs, now, valueTtl = () => ttlMs) {
   const entries = new Map();
-  return async (key, load) => {
+  const peek = key => {
     const previous = entries.get(key);
-    if (previous && now() - previous.at < ttlMs) return previous.value;
+    if (previous && now() < previous.expiresAt) return previous.value;
     if (previous) entries.delete(key);
+    return undefined;
+  };
+  const get = async (key, load) => {
+    const previous = peek(key);
+    if (previous) return previous;
     if (entries.size >= 100) entries.delete(entries.keys().next().value);
     const value = Promise.resolve().then(load);
-    entries.set(key,{at:now(),value});
-    try { return await value; } catch (error) { if (entries.get(key)?.value === value) entries.delete(key); throw error; }
+    const entry = {expiresAt:now()+ttlMs,value};
+    entries.set(key,entry);
+    try {
+      const result = await value;
+      if (entries.get(key) === entry) entry.expiresAt = now() + valueTtl(result);
+      return result;
+    } catch (error) { if (entries.get(key) === entry) entries.delete(key); throw error; }
   };
+  get.peek = peek;
+  return get;
 }
 function providerError(status, retryHeader) {
   const code = status === 429 ? 429 : [401,402,403,432,433].includes(status) ? 503 : 502;
   const retryAfterSeconds = code === 429 ? (retryHeader == null ? 60 : Number(retryHeader)) : undefined;
   return Object.assign(new Error('Search provider unavailable.'), {status:code,retryAfterSeconds});
 }
+function providerResultTtl(result) {
+  if (!result.error) return 15 * 60 * 1000;
+  if (result.error.status !== 429) return 10 * 1000;
+  const seconds = Number.isFinite(result.error.retryAfterSeconds) ? result.error.retryAfterSeconds : 60;
+  return Math.max(1, Math.min(120, seconds)) * 1000;
+}
 export function createPriceFinder({request = fetch, now = Date.now, serpKey = () => process.env.SERPAPI_API_KEY, tavilyKey = () => process.env.TAVILY_API_KEY} = {}) {
   const getSerp = sharedCache(15 * 60 * 1000, now);
   // One product lookup per dessert, shared across every shop batch.
-  const getProduct = sharedCache(15 * 60 * 1000, now);
-  const getTavily = sharedCache(15 * 60 * 1000, now);
+  const getProduct = sharedCache(15 * 60 * 1000, now, providerResultTtl);
+  const getTavily = sharedCache(15 * 60 * 1000, now, providerResultTtl);
   async function serpSearch(item, key) {
     const params = new URLSearchParams({engine:'google_shopping',q:item,gl:'us',hl:'en',api_key:key});
     // The provider requires the key as a query parameter. Never log the URL.
     const response = await request(`https://serpapi.com/search.json?${params}`,{signal:AbortSignal.timeout(30000)});
     if (!response.ok) throw providerError(response.status,response.headers?.get?.('retry-after'));
     const data = await response.json();
-    if (!data || data.error || (data.shopping_results !== undefined && !Array.isArray(data.shopping_results))) throw providerError(502);
+    // SerpApi can return an error message for a successful search with no
+    // matches. Treat that as an empty result, not a failed request to retry.
+    const noResults = data?.search_metadata?.status === 'Success' &&
+      typeof data.error === 'string' && /^Google hasn't returned any results for this query\.?$/i.test(data.error);
+    if (!data || (data.error && !noResults) || (data.search_metadata?.status && data.search_metadata.status !== 'Success') || (data.shopping_results !== undefined && !Array.isArray(data.shopping_results))) throw providerError(502);
     return data.shopping_results || [];
   }
   async function tavilySearch(item, key) {
@@ -141,21 +163,23 @@ export function createPriceFinder({request = fetch, now = Date.now, serpKey = ()
     // Google Shopping frequently links to a Google product page instead of a
     // retailer. Fetch one matching product's offers, not one request per shop.
     if (serpOK && matches.some(value=>!value)) {
-      const candidates = shopping.filter(result => matchingItem(result.title,item) && (
+      // Only spend the shared product-detail request on a seller that is
+      // actually in this batch. Otherwise an unrelated first result could
+      // occupy the cache and prevent a later nearby seller from being checked.
+      const nearbySource = result => stores.some((shop,index)=>!matches[index] && sameSeller(result.source,shop));
+      const candidates = shopping.filter(result => nearbySource(result) && matchingItem(result.title,item) && (
         (typeof result.product_id === 'string' && /^\d{1,32}$/.test(result.product_id)) ||
         validPageToken(result.immersive_product_page_token)
       ));
-      // Prefer an offer already associated with a shop in this batch. A broad
-      // multi-seller product from an unrelated retailer may not include any
-      // nearby chain, even though it appears first in Shopping results.
-      const nearbySource = result => stores.some((shop,index)=>!matches[index] && sameSeller(result.source,shop));
-      candidates.sort((a,b)=>Number(nearbySource(b))-Number(nearbySource(a)) || Number(Boolean(b.multiple_sources))-Number(Boolean(a.multiple_sources)));
-      if (candidates.length) {
-        // Cache failures too, so a quota error does not trigger one retry per batch.
-        const product = await getProduct(cacheKey,async()=>{
+      candidates.sort((a,b)=>Number(Boolean(b.multiple_sources))-Number(Boolean(a.multiple_sources)));
+      const priorProduct = getProduct.peek(cacheKey);
+      if (priorProduct || candidates.length) {
+        // Reuse an existing lookup even if this batch has no matching shopping
+        // source. Cache errors briefly to avoid repeated immediate quota calls.
+        const product = await (priorProduct || getProduct(cacheKey,async()=>{
           try { return {data:await productSearch(candidates[0],serp)}; }
           catch (error) { return {error}; }
-        });
+        }));
         if (product.error) serpError = product.error;
         const data = product.data;
         if (data && matchingItem(data.title,item) && Array.isArray(data.stores)) {
@@ -172,10 +196,17 @@ export function createPriceFinder({request = fetch, now = Date.now, serpKey = ()
       }
     }
     if (tavily && matches.some(value=>!value)) {
-      try { web = await getTavily(cacheKey,()=>tavilySearch(item,tavily)); tavilyOK = true; }
+      try {
+        const result = await getTavily(cacheKey,async()=>{
+          try { return {data:await tavilySearch(item,tavily)}; }
+          catch (error) { return {error}; }
+        });
+        if (result.error) throw result.error;
+        web = result.data; tavilyOK = true;
+      }
       catch (error) { tavilyError = error; }
     }
-    if ((!serpOK || (serpError?.status === 429 && !matches.some(Boolean))) && !tavilyOK) throw tavilyError || serpError || Object.assign(new Error('No provider available.'),{status:503});
+    if ((!serpOK || ((serpError || tavilyError) && !matches.some(Boolean))) && !tavilyOK) throw tavilyError || serpError || Object.assign(new Error('No provider available.'),{status:503});
     return stores.map((shop,index) => {
       if (matches[index]) return matches[index];
       const candidates = web.flatMap(result=>{

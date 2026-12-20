@@ -8,7 +8,7 @@ Set `SERPAPI_API_KEY` and `TAVILY_API_KEY` on the server, never in frontend file
 
 The provider caches a broad search by dessert for 15 minutes and shares it across shop batches. A search normally uses one SerpApi Shopping request, plus at most one Google Product request through SerpApi when direct retailer offers are missing. If Tavily is configured, one basic-search request may also be used as a fallback. Retries, cache expiry or multiple server instances can use additional credits. SerpApi and Tavily have separate monthly quotas and rate limits; paid plans or enabled pay-as-you-go may incur charges. Free plans and terms can change. Do not enable billing unless intended.
 
-The GitHub Pages frontend uses the backend specified in `public/config.js`. Location defaults to Port Jefferson, New York. A user can enter a US ZIP or explicitly request a one-time device location. ZIP and location identify nearby shops, while product searches return online listings that may not reflect local pricing. OpenStreetMap, Overpass, ZIP lookup and the search providers receive data needed for their respective requests.
+The GitHub Pages frontend uses the backend specified in `public/config.js`. The app requests a one-time device location on startup. If it is unavailable, users are prompted to enter a US ZIP; they can also use a ZIP instead of their device location. ZIP and location identify nearby shops, while product searches return online listings that may not reflect local pricing. OpenStreetMap, Overpass, ZIP lookup and the search providers receive data needed for their respective requests.
 
 ## Run locally
 

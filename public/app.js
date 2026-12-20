@@ -6,7 +6,7 @@ const recentList = document.querySelector('#recent-list');
 const clearButton = document.querySelector('#clear-recent');
 const HISTORY_KEY = 'sweetspot.nearby-history.v2';
 const API_BASE = (window.SWEET_TREAT_API_BASE || '').trim().replace(/\/$/, '');
-const BATCH_SIZE = 3;
+const BATCH_SIZE = 12;
 const locateButton = document.querySelector('#show-nearby');
 function readStorage(key, fallback) { try { const value = localStorage.getItem(key); return value === null ? fallback : JSON.parse(value); } catch { return fallback; } }
 function writeStorage(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} }

@@ -6,6 +6,20 @@ const input = {item:'Oreo cookies',stores:[shop('Walmart'),shop('CVS Pharmacy')]
 const walmart = {title:'Oreo cookies 13 oz',source:'Walmart',price:'$4.00',extracted_price:4,link:'https://www.walmart.com/ip/oreo-cookies/12345'};
 const cvs = {title:'Oreo cookies 10 oz',url:'https://www.cvs.com/shop/oreo-cookies-prodid-12345',content:'Oreo cookies 10 oz. Current price $5.25.'};
 function response(body,status=200){return {ok:status===200,status,headers:{get:()=>null},json:async()=>body};}
+test('treats a successful empty search as unavailable without retrying or using more credits', async()=>{
+  let calls=0;
+  const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async()=>{
+    calls++;
+    return response({search_metadata:{status:'Success'},error:"Google hasn't returned any results for this query."});
+  }});
+  assert.equal((await find(input))[0].price,null);
+  assert.equal((await find({...input,stores:[shop('Target')]}))[0].price,null);
+  assert.equal(calls,1);
+});
+test('does not treat failed provider searches as successful empty results',async()=>{
+  const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async()=>response({search_metadata:{status:'Error'},error:"Google hasn't returned any results for this query."})});
+  await assert.rejects(find(input), error=>error.status===502);
+});
 test('combines shopping prices with direct retailer results and shares requests across shop batches', async () => {
   let serpCalls=0,tavilyCalls=0;
   const request=async(url,options)=>{
@@ -37,6 +51,34 @@ test('uses fallback if the shopping provider is unavailable and reports when bot
   const noKeys=createPriceFinder({serpKey:()=>'',tavilyKey:()=>''});
   await assert.rejects(noKeys(input),error=>error.status===503);
 });
+test('shares Tavily quota failures across batches and retries after the provider delay',async()=>{
+  let time=0,calls=0;
+  const find=createPriceFinder({now:()=>time,serpKey:()=>'',tavilyKey:()=> 'x',request:async()=>{
+    calls++;
+    if(calls===1) return {...response({},429),headers:{get:()=> '4'}};
+    return response({results:[cvs]});
+  }});
+  const batch={...input,stores:[shop('CVS Pharmacy')]};
+  const failures=await Promise.allSettled([find(batch),find({...input,stores:[shop('Walmart')]})]);
+  assert.ok(failures.every(result=>result.status==='rejected' && result.reason.status===429));
+  time=3999; await assert.rejects(find(batch),error=>error.status===429);assert.equal(calls,1);
+  time=4000; assert.equal((await find(batch))[0].price,5.25);assert.equal(calls,2);
+  time=5000; assert.equal((await find(batch))[0].price,5.25);assert.equal(calls,2);
+});
+test('caches Tavily provider errors briefly and reports them if Serp has no price',async()=>{
+  let time=0,calls=0;
+  const find=createPriceFinder({now:()=>time,serpKey:()=> 's',tavilyKey:()=> 't',request:async url=>{
+    if(String(url).includes('serpapi.com')) return response({shopping_results:[]});
+    calls++;return calls===1 ? response({},500) : response({results:[cvs]});
+  }});
+  await assert.rejects(find(input),error=>error.status===502);
+  time=9999; await assert.rejects(find(input),error=>error.status===502);assert.equal(calls,1);
+  time=10000;assert.equal((await find(input))[1].price,5.25);assert.equal(calls,2);
+});
+test('keeps Serp prices when Tavily fails',async()=>{
+  const find=createPriceFinder({serpKey:()=> 's',tavilyKey:()=> 't',request:async url=>String(url).includes('serpapi.com') ? response({shopping_results:[walmart]}) : response({},429)});
+  const rows=await find(input);assert.equal(rows[0].price,4);assert.equal(rows[1].price,null);
+});
 test('allows retailer links wrapped in Google URL redirects and ignores Google Shopping pages',async()=>{
   const target='https://www.walmart.com/ip/oreo-cookies/12345';
   const link='https://www.google.com/url?url='+encodeURIComponent(target);
@@ -57,7 +99,7 @@ test('loads one Google product for all batches and accepts only direct matching 
     const params=new URL(url).searchParams;
     if(params.get('engine')==='google_shopping'){
       shoppingCalls++;
-      return response({shopping_results:[{title:'Oreo cookies 13 oz',product_id:'123456789',multiple_sources:true,product_link:'https://www.google.com/shopping/product/123'}]});
+      return response({shopping_results:[{title:'Oreo cookies 13 oz',source:'Walmart',product_id:'123456789',multiple_sources:true,product_link:'https://www.google.com/shopping/product/123'}]});
     }
     assert.equal(params.get('engine'),'google_product');assert.equal(params.get('product_id'),'123456789');
     productCalls++; await new Promise(resolve=>setTimeout(resolve,5));
@@ -79,7 +121,7 @@ test('loads one Google product for all batches and accepts only direct matching 
 test('does not retry product quota failures for each shop batch',async()=>{
   let productCalls=0;
   const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async url=>{
-    if(new URL(url).searchParams.get('engine')==='google_shopping') return response({shopping_results:[{title:'Oreo cookies',product_id:'123'}]});
+    if(new URL(url).searchParams.get('engine')==='google_shopping') return response({shopping_results:[{title:'Oreo cookies',source:'Walmart',product_id:'123'}]});
     productCalls++;return response({},429);
   }});
   await assert.rejects(find(input),error=>error.status===429);
@@ -89,7 +131,7 @@ test('does not retry product quota failures for each shop batch',async()=>{
 
 test('does not accept product offers when the product does not match the request',async()=>{
   const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async url=>{
-    if(new URL(url).searchParams.get('engine')==='google_shopping') return response({shopping_results:[{title:'Oreo cookies',product_id:'123'}]});
+    if(new URL(url).searchParams.get('engine')==='google_shopping') return response({shopping_results:[{title:'Oreo cookies',source:'Walmart',product_id:'123'}]});
     return response({product_results:{title:'Chocolate cake',stores:[{name:'Walmart',title:'Oreo cookies',price:'$4.00',extracted_price:4,link:walmart.link}]}});
   }});
   assert.equal((await find(input))[0].price,null);
@@ -108,6 +150,60 @@ test('prefers a shopping result from a nearby seller over an unrelated multi-sel
   }});
   const [result,other]=await Promise.all([find(input),find({...input,stores:[shop('Target')]})]);
   assert.equal(chosenId,'222');assert.equal(productCalls,1);assert.equal(result[1].price,5.25);assert.equal(other[0].price,null);
+});
+
+test('defers the product detail lookup until a later batch has a matching seller',async()=>{
+  let shoppingCalls=0,productCalls=0,chosenId;
+  const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async url=>{
+    const params=new URL(url).searchParams;
+    if(params.get('engine')==='google_shopping') {
+      shoppingCalls++;
+      return response({shopping_results:[
+        {title:'Oreo cookies',source:'Unrelated store',product_id:'111',multiple_sources:true},
+        {title:'Oreo cookies',source:'Walmart',product_id:'222'}
+      ]});
+    }
+    productCalls++;chosenId=params.get('product_id');
+    return response({product_results:{title:'Oreo cookies',stores:[{name:'Walmart',price:'$4.00',extracted_price:4,link:walmart.link}]}});
+  }});
+  const first=await find({...input,stores:[shop('CVS Pharmacy')]});
+  assert.equal(first[0].price,null);assert.equal(productCalls,0);
+  const second=await find({...input,stores:[shop('Walmart')]});
+  assert.equal(second[0].price,4);assert.equal(chosenId,'222');
+  assert.equal(shoppingCalls,1);assert.equal(productCalls,1);
+});
+
+test('reuses cached product offers in later batches with no shopping source match',async()=>{
+  let calls=0;
+  const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async url=>{
+    if(new URL(url).searchParams.get('engine')==='google_shopping') return response({shopping_results:[{title:'Oreo cookies',source:'Walmart',product_id:'123'}]});
+    calls++;
+    return response({product_results:{title:'Oreo cookies',stores:[
+      {name:'Walmart',price:'$4.00',extracted_price:4,link:walmart.link},
+      {name:'CVS Pharmacy',price:'$5.25',extracted_price:5.25,link:cvs.url}
+    ]}});
+  }});
+  assert.equal((await find({...input,stores:[shop('Walmart')]}))[0].price,4);
+  assert.equal((await find({...input,stores:[shop('CVS Pharmacy')]}))[0].price,5.25);
+  assert.equal(calls,1);
+});
+
+test('retries failed product details after the provider retry delay',async()=>{
+  let time=0,productCalls=0;
+  const find=createPriceFinder({now:()=>time,serpKey:()=> 'x',tavilyKey:()=>'',request:async url=>{
+    if(new URL(url).searchParams.get('engine')==='google_shopping') return response({shopping_results:[{title:'Oreo cookies',source:'Walmart',product_id:'123'}]});
+    productCalls++;
+    if(productCalls===1) return {...response({},429),headers:{get:()=> '3'}};
+    return response({product_results:{title:'Oreo cookies',stores:[{name:'Walmart',price:'$4.00',extracted_price:4,link:walmart.link}]}});
+  }});
+  const target={...input,stores:[shop('Walmart')]};
+  await assert.rejects(find(target),error=>error.status===429);
+  time=2999;
+  await assert.rejects(find(target),error=>error.status===429);
+  assert.equal(productCalls,1);
+  time=3000;
+  assert.equal((await find(target))[0].price,4);
+  assert.equal(productCalls,2);
 });
 
 test('matches singular and plural food names without accepting unrelated products',async()=>{
@@ -135,5 +231,5 @@ test('keeps successful shopping prices if product details are unavailable',async
   }});
   const rows=await find(input);
   assert.equal(rows[0].price,4);assert.equal(rows[1].price,null);
-  assert.equal((await find({...input,stores:[shop('CVS Pharmacy')]}))[0].price,null);
+  await assert.rejects(find({...input,stores:[shop('CVS Pharmacy')]}), error=>error.status===502);
 });

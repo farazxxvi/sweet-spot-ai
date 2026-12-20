@@ -3,3 +3,5 @@ html[data-theme=modern]{--ink:#1f3c38;--muted:#586c64;--line:#dce6df;background:
 @media(max-width:800px){.site-header nav{gap:14px}.theme-toggle{padding:8px 10px}}@media(max-width:540px){.site-header nav{flex-wrap:wrap}.search-form .zip-input{border-left:0;border-top:1px solid #eee;padding:0 14px}.search-form .zip-input input{flex:1;width:auto}.hero-eyebrow{font-size:9px}}
 
 .zip-toggle{padding:0;border:0;background:none;color:inherit;font-size:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px}.zip-toggle:hover{color:#a75246}
+
+.zip-apply{border:0;background:none;color:inherit;font-size:12px;font-weight:700;text-decoration:underline;white-space:nowrap;padding:8px}

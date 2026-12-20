@@ -45,7 +45,7 @@ test('stops new price requests when the service reports a rate limit', async () 
   await els['#search-form'].listeners.submit({preventDefault(){}});
   assert.equal(calls,1);
   assert.match(els['#status'].textContent,/quota/i);
-  assert.equal(updates.filter(([,result])=>/Not checked/.test(result.text)).length,17);
+  assert.equal(updates.filter(([,result])=>/Not checked/.test(result.text)).length,8);
 });
 
 test('waits and retries the same batch when the price service asks it to slow down', async () => {

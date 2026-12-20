@@ -69,20 +69,21 @@ export function createApp({ lookup = async ({store,item,zip}) => (await defaultP
     }
   });
   app.post('/api/shops', async (req, res) => {
-    const {lat, lon} = req.body ?? {};
+    const {lat, lon, radius = 5000} = req.body ?? {};
     if (typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
       return res.status(400).json({error:'Enter a valid location.'});
     }
-    const key = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+    if (![5000, 10000, 20000].includes(radius)) return res.status(400).json({error:'Choose a valid search radius.'});
+    const key = `${lat.toFixed(4)},${lon.toFixed(4)},${radius}`;
     const previous = shopsCache.get(key);
-    if (previous && now() - previous.at < 5 * 60 * 1000) return res.json({elements:previous.elements});
+    if (previous && now() - previous.at < 5 * 60 * 1000) return res.json({elements:previous.elements,radius});
     const current = now(), ip = req.ip || 'unknown';
     for (const [client, value] of shopsRequests) if (current >= value.reset) shopsRequests.delete(client);
     const limit = shopsRequests.get(ip) || {count:0, reset:current + 15 * 60 * 1000};
     if (limit.count >= 60) return res.status(429).json({error:'Too many shop searches. Please try again later.'});
     limit.count++; shopsRequests.set(ip, limit);
     if (shopsRequests.size > 5000) shopsRequests.delete(shopsRequests.keys().next().value);
-    const query = `[out:json][timeout:20];nwr["shop"~"^(confectionery|chocolate|supermarket|convenience|grocery|department_store|variety_store|wholesale|chemist|bakery|pastry|ice_cream|deli|general)$"](around:5000,${lat},${lon});out center tags;`;
+    const query = `[out:json][timeout:20];nwr["shop"~"^(confectionery|chocolate|supermarket|convenience|grocery|department_store|variety_store|wholesale|chemist|bakery|pastry|ice_cream|deli|general)$"](around:${radius},${lat},${lon});out center tags;`;
     const northAmerica = lat >= 7 && lat <= 85 && lon >= -170 && lon <= -50;
     const endpoints = [northAmerica && 'https://ovp.dresel.systems/api-na/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass-api.de/api/interpreter'].filter(Boolean);
     for (const endpoint of endpoints) {
@@ -94,7 +95,7 @@ export function createApp({ lookup = async ({store,item,zip}) => (await defaultP
         const elements = data.elements.slice(0, 2000);
         if (shopsCache.size >= 200) shopsCache.delete(shopsCache.keys().next().value);
         shopsCache.set(key,{at:now(), elements});
-        return res.json({elements});
+        return res.json({elements,radius});
       } catch { /* Try another provider. */ }
     }
     return res.status(503).json({error:'Shop data is temporarily unavailable. Please try again.'});
@@ -138,7 +139,7 @@ export function createApp({ lookup = async ({store,item,zip}) => (await defaultP
     const clean = {item:item.trim(), zip, stores:stores.map(s=>({name:s.name.trim(),website:s.website || null}))};
     const key = JSON.stringify(clean);
     const prior = batchCache.get(key);
-    if (prior && now() - prior.at < 30 * 60 * 1000) return res.json({results:prior.results,cached:true});
+    if (prior && now() - prior.at < prior.ttl) return res.json({results:prior.results,cached:true});
     if (prior) batchCache.delete(key);
     const current=now(), ip=req.ip || 'unknown';
     for (const [client,value] of batchRequests) if (current >= value.reset) batchRequests.delete(client);
@@ -155,8 +156,14 @@ export function createApp({ lookup = async ({store,item,zip}) => (await defaultP
     try {
       const results = await batchLookup(clean);
       if (!Array.isArray(results) || results.length !== clean.stores.length) throw new Error('Unexpected result');
-      if (batchCache.size >= 200) batchCache.delete(batchCache.keys().next().value);
-      batchCache.set(key,{at:now(),results});
+      // No-price results may reflect an upstream outage or a later batch that
+      // discovers new offers, so don't keep them in the server batch cache.
+      const priced = results.filter(result => typeof result?.price === 'number' && Number.isFinite(result.price) && result.price > 0 && typeof result.sourceUrl === 'string' && result.sourceUrl).length;
+      if (priced) {
+        if (batchCache.size >= 200) batchCache.delete(batchCache.keys().next().value);
+        const ttl = priced === results.length ? 30 * 60 * 1000 : 60 * 1000;
+        batchCache.set(key,{at:now(),ttl,results});
+      }
       return res.json({results,cached:false});
     } catch(error) {
       const code = error?.status === 429 ? 429 : error?.status === 503 ? 503 : 502;

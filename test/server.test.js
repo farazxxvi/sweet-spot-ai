@@ -66,21 +66,32 @@ test('nutrition endpoint validates, caches and reports upstream unavailability',
 });
 
 test('shop endpoint validates coordinates, falls back and caches results', async t => {
-  let calls = 0;
-  const shopFetch = async () => ++calls === 1 ? {ok:false,status:503} : {ok:true,json:async()=>({elements:[{lat:40,lon:-73,tags:{name:'Test shop',shop:'supermarket'}}]})};
+  let calls = 0;const queries=[];
+  const shopFetch = async (_url,options) => {
+    queries.push(options.body.get('data'));
+    return ++calls === 1 ? {ok:false,status:503} : {ok:true,json:async()=>({elements:[{lat:40,lon:-73,tags:{name:'Test shop',shop:'supermarket'}}]})};
+  };
   const server = createApp({shopFetch}).listen(0,'127.0.0.1');
   await new Promise(resolve=>server.once('listening',resolve)); t.after(()=>server.close());
   const base=`http://127.0.0.1:${server.address().port}`;
   const post=body=>fetch(`${base}/api/shops`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   assert.equal((await post({lat:'bad',lon:0})).status,400);
+  for (const radius of [0, 5001, 30000, '5000', null]) assert.equal((await post({lat:40,lon:-73,radius})).status,400);
   const response=await post({lat:40,lon:-73}); assert.equal(response.status,200);
-  assert.equal((await response.json()).elements[0].tags.name,'Test shop');
-  assert.equal((await post({lat:40,lon:-73})).status,200); assert.equal(calls,2);
+  const first=await response.json();assert.equal(first.elements[0].tags.name,'Test shop');assert.equal(first.radius,5000);
+  assert.match(queries[0],/around:5000,40,-73/);
+  const cached=await (await post({lat:40,lon:-73})).json();assert.equal(cached.radius,5000);assert.equal(calls,2);
+  for (const radius of [10000,20000]) {
+    const result=await (await post({lat:40,lon:-73,radius})).json();assert.equal(result.radius,radius);
+    assert.match(queries.at(-1),new RegExp(`around:${radius},40,-73`));
+  }
+  assert.equal(calls,4);
+  const cachedLarger=await (await post({lat:40,lon:-73,radius:10000})).json();assert.equal(cachedLarger.radius,10000);assert.equal(calls,4);
 });
 
 test('paces price batches, permits cached results, and respects the provider retry delay', async t => {
   let time=100000, calls=0;
-  const batchLookup=async ({stores})=>{calls++; if(calls===2) throw Object.assign(new Error('rate limit'), {status:429,retryAfterSeconds:42}); return stores.map(s=>({store:s.name,price:null}));};
+  const batchLookup=async ({stores})=>{calls++; if(calls===2) throw Object.assign(new Error('rate limit'), {status:429,retryAfterSeconds:42}); return stores.map(s=>({store:s.name,price:4,sourceUrl:'https://example.com/product'}));};
   const server=createApp({batchLookup,now:()=>time}).listen(0,'127.0.0.1');
   await new Promise(resolve=>server.once('listening',resolve)); t.after(()=>server.close());
   const post=name=>fetch(`http://127.0.0.1:${server.address().port}/api/find-prices`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({item:'cookies',stores:[{name}]})});
@@ -102,4 +113,24 @@ test('new search providers are not delayed by the old Groq pacing', async t => {
   const post=name=>fetch(`http://127.0.0.1:${server.address().port}/api/find-prices`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({item:'cookies',stores:[{name}]})});
   assert.equal((await post('A')).status,200);const second=await post('B');assert.equal(second.status,200);
   assert.doesNotMatch(await second.text(),/dummy-test-key/);
+});
+
+test('empty and partial batches can recover while fully priced batches stay cached',async t=>{
+  const previous=process.env.SERPAPI_API_KEY;
+  process.env.SERPAPI_API_KEY='dummy-test-key';
+  let time=0,calls=0;
+  const batchLookup=async ({stores})=>{
+    calls++;
+    return stores.map((s,i)=>({store:s.name,price:calls===1 || (calls===2 && i===1) ? null : 4,sourceUrl:calls===1 || (calls===2 && i===1) ? null : 'https://example.com/product'}));
+  };
+  const server=createApp({batchLookup,now:()=>time}).listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  t.after(()=>{server.close();if(previous===undefined)delete process.env.SERPAPI_API_KEY;else process.env.SERPAPI_API_KEY=previous;});
+  const post=()=>fetch(`http://127.0.0.1:${server.address().port}/api/find-prices`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({item:'cookies',stores:[{name:'Walmart'},{name:'CVS'}]})}).then(r=>r.json());
+  let result=await post();assert.equal(result.cached,false);assert.deepEqual(result.results.map(row=>row.price),[null,null]);
+  result=await post();assert.equal(result.cached,false);assert.deepEqual(result.results.map(row=>row.price),[4,null]);assert.equal(calls,2);
+  time=59999;result=await post();assert.equal(result.cached,true);assert.equal(calls,2);
+  time=60000;result=await post();assert.equal(result.cached,false);assert.deepEqual(result.results.map(row=>row.price),[4,4]);assert.equal(calls,3);
+  time=60000+30*60*1000-1;result=await post();assert.equal(result.cached,true);assert.equal(calls,3);
+  time=60000+30*60*1000;result=await post();assert.equal(result.cached,false);assert.equal(calls,4);
 });
