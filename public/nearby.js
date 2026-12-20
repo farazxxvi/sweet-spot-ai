@@ -140,6 +140,18 @@
   }
 
   async function fetchShops(query, lat, lon) {
+    // The backend avoids browser-to-provider connection failures and caches nearby searches.
+    try {
+      const api = (window.SWEET_TREAT_API_BASE || '').trim().replace(/\/$/, '');
+      const response = await fetch(`${api}/api/shops`, {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({lat, lon}), signal: AbortSignal.timeout(45000)
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (Array.isArray(data.elements)) return data.elements;
+      }
+    } catch { /* Try public mirrors directly if the backend is unreachable. */ }
     // The North American mirror only contains data for that region.
     const northAmerica = lat >= 7 && lat <= 85 && lon >= -170 && lon <= -50;
     const endpoints = [...new Set([

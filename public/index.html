@@ -30,15 +30,15 @@
       <p class="hero-copy">Craving something? Find nearby shops and see what your favorite treat might cost.</p>
       <form id="search-form" class="search-form">
         <div class="search-input"><label class="visually-hidden" for="item">What treat are you looking for?</label><span class="search-symbol" aria-hidden="true">⌕</span><input id="item" name="item" placeholder="Try chocolate chip cookies..." maxlength="150" required></div>
-        <div class="zip-input"><label for="zip">ZIP code</label><input id="zip" name="zip" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{5}" maxlength="5" placeholder="11777" aria-describedby="location-note"></div>
+        <div class="zip-input" id="zip-field" hidden><label for="zip">ZIP code</label><input id="zip" name="zip" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{5}" maxlength="5" placeholder="11777" aria-describedby="location-note"></div>
         <button class="primary" id="submit" type="submit"><span>Find nearby prices</span><span aria-hidden="true">↗</span></button>
       </form>
-      <p class="search-note" id="location-note">No active live location tracking. Enter a US ZIP code or use your location below. Default: Port Jefferson, NY.</p>
+      <p class="search-note" id="location-note">No active live location tracking. Starting in Port Jefferson, NY. <button type="button" class="zip-toggle" id="zip-toggle" aria-controls="zip-field" aria-expanded="false">Enter a ZIP code</button></p>
       <div class="result-area" aria-live="polite" aria-atomic="true"><div id="status" class="status" role="status" hidden></div><div id="result" hidden></div></div>
     </section>
     <section class="nearby section-wrap" aria-labelledby="nearby-title">
       <div class="section-heading"><div><span class="section-kicker">LET’S GO EXPLORING</span><h2 id="nearby-title">A little closer to your treat<span class="accent">.</span></h2><p>See nearby shops before searching. After a treat search, shops with a found price appear first and on the map.</p></div></div>
-      <p class="nearby-privacy">Your chosen area is shared with map and shop-data providers; your search and shop names are used to find online prices. Prices may change and local stock is not verified. Check the retailer before visiting.</p>
+      <p class="nearby-privacy">Your chosen area is shared with map and shop-data providers; your search and shop names are used to find online prices. Online prices may be inaccurate or change, and local stock is not verified. Check the retailer before visiting.</p>
       <button class="nearby-locate" id="show-nearby" type="button">Use my location / show ZIP area</button>
       <p class="nearby-status" id="nearby-status" role="status" aria-live="polite">Loading shops in Port Jefferson, NY. Enter a ZIP code or choose your location to change the area.</p>
       <div class="nearby-content" id="nearby-content">

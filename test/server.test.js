@@ -64,3 +64,16 @@ test('nutrition endpoint validates, caches and reports upstream unavailability',
   time=6*60*60*1000; await post('candy'); assert.equal(calls,2);
   assert.equal((await post('broken')).status,503);
 });
+
+test('shop endpoint validates coordinates, falls back and caches results', async t => {
+  let calls = 0;
+  const shopFetch = async () => ++calls === 1 ? {ok:false,status:503} : {ok:true,json:async()=>({elements:[{lat:40,lon:-73,tags:{name:'Test shop',shop:'supermarket'}}]})};
+  const server = createApp({shopFetch}).listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve)); t.after(()=>server.close());
+  const base=`http://127.0.0.1:${server.address().port}`;
+  const post=body=>fetch(`${base}/api/shops`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  assert.equal((await post({lat:'bad',lon:0})).status,400);
+  const response=await post({lat:40,lon:-73}); assert.equal(response.status,200);
+  assert.equal((await response.json()).elements[0].tags.name,'Test shop');
+  assert.equal((await post({lat:40,lon:-73})).status,200); assert.equal(calls,2);
+});

@@ -15,4 +15,11 @@
     render();
   });
   render();
+  const zipToggle = document.getElementById('zip-toggle');
+  zipToggle.addEventListener('click', () => {
+    document.getElementById('zip-field').hidden = false;
+    zipToggle.setAttribute('aria-expanded', 'true');
+    zipToggle.hidden = true;
+    document.getElementById('zip').focus();
+  });
 })();

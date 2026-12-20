@@ -8,7 +8,7 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const TTL = 6 * 60 * 60 * 1000;
 const normalize = (value) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 
-export function createApp({ lookup = async ({store,item,zip}) => (await findWithGroq({item,zip,stores:[{name:store}]}))[0], batchLookup = findWithGroq, nutritionLookup = findNutrition, now = Date.now } = {}) {
+export function createApp({ lookup = async ({store,item,zip}) => (await findWithGroq({item,zip,stores:[{name:store}]}))[0], batchLookup = findWithGroq, nutritionLookup = findNutrition, shopFetch = fetch, now = Date.now } = {}) {
   const app = express();
   const cache = new Map();
   const requests = new Map();
@@ -16,6 +16,8 @@ export function createApp({ lookup = async ({store,item,zip}) => (await findWith
   const nutritionCache = new Map();
   const batchCache = new Map();
   const batchRequests = new Map();
+  const shopsCache = new Map();
+  const shopsRequests = new Map();
   const frontendOrigin = process.env.FRONTEND_ORIGIN?.trim().replace(/\/$/, '');
   if (process.env.RENDER) app.set('trust proxy', 1);
   // CORS controls browser access; it is not authentication or an abuse barrier.
@@ -60,6 +62,37 @@ export function createApp({ lookup = async ({store,item,zip}) => (await findWith
     } catch {
       return res.status(502).json({ error: 'Nutrition data is temporarily unavailable.' });
     }
+  });
+  app.post('/api/shops', async (req, res) => {
+    const {lat, lon} = req.body ?? {};
+    if (typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      return res.status(400).json({error:'Enter a valid location.'});
+    }
+    const key = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+    const previous = shopsCache.get(key);
+    if (previous && now() - previous.at < 5 * 60 * 1000) return res.json({elements:previous.elements});
+    const current = now(), ip = req.ip || 'unknown';
+    for (const [client, value] of shopsRequests) if (current >= value.reset) shopsRequests.delete(client);
+    const limit = shopsRequests.get(ip) || {count:0, reset:current + 15 * 60 * 1000};
+    if (limit.count >= 60) return res.status(429).json({error:'Too many shop searches. Please try again later.'});
+    limit.count++; shopsRequests.set(ip, limit);
+    if (shopsRequests.size > 5000) shopsRequests.delete(shopsRequests.keys().next().value);
+    const query = `[out:json][timeout:20];nwr["shop"~"^(confectionery|chocolate|supermarket|convenience|grocery|department_store|variety_store|wholesale|chemist|bakery|pastry|ice_cream|deli|general)$"](around:5000,${lat},${lon});out center tags;`;
+    const northAmerica = lat >= 7 && lat <= 85 && lon >= -170 && lon <= -50;
+    const endpoints = [northAmerica && 'https://ovp.dresel.systems/api-na/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass-api.de/api/interpreter'].filter(Boolean);
+    for (const endpoint of endpoints) {
+      try {
+        const response = await shopFetch(endpoint, {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'}, body:new URLSearchParams({data:query}), signal:AbortSignal.timeout(12000)});
+        if (!response.ok) continue;
+        const data = await response.json();
+        if (!Array.isArray(data.elements)) continue;
+        const elements = data.elements.slice(0, 2000);
+        if (shopsCache.size >= 200) shopsCache.delete(shopsCache.keys().next().value);
+        shopsCache.set(key,{at:now(), elements});
+        return res.json({elements});
+      } catch { /* Try another provider. */ }
+    }
+    return res.status(503).json({error:'Shop data is temporarily unavailable. Please try again.'});
   });
   app.post('/api/find-price', async (req, res) => {
     const { store, item, zip = '' } = req.body ?? {};

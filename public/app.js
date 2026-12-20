@@ -35,7 +35,7 @@ function renderSummary(found, missing, errors, total, skipped = 0) {
   resultBox.replaceChildren();
   const card = document.createElement('article'); card.className = 'result-card';
   const heading = document.createElement('h3'); heading.textContent = 'Your search, at a glance';
-  const summary = document.createElement('p'); summary.className = 'result-notes'; summary.textContent = `${found} ${found === 1 ? 'price' : 'prices'} found · ${missing} unavailable · ${errors} ${errors === 1 ? 'lookup' : 'lookups'} failed${skipped ? ` · ${skipped} not checked` : ''}, out of ${total} nearby ${total === 1 ? 'shop' : 'shops'}. Online prices and local availability may differ.`;
+  const summary = document.createElement('p'); summary.className = 'result-notes'; summary.textContent = `${found} ${found === 1 ? 'price' : 'prices'} found · ${missing} unavailable · ${errors} ${errors === 1 ? 'lookup' : 'lookups'} failed${skipped ? ` · ${skipped} not checked` : ''}, out of ${total} nearby ${total === 1 ? 'shop' : 'shops'}. Online prices may be inaccurate or change; check the retailer. Local stock is not verified.`;
   card.append(heading, summary); resultBox.append(card); resultBox.hidden = false;
 }
 async function lookup(entry, groups, zip) {
