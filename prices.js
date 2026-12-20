@@ -39,8 +39,14 @@ function sameSeller(source, shop) {
   return Boolean(match && (match[0].includes(sourceName) || sourceName === normalize(match[1])));
 }
 function matchingItem(title, item) {
-  const requested = words(item), titleWords = words(title);
-  return requested.length > 0 && requested.every(word => titleWords.includes(word));
+  const variants = word => {
+    const forms = [word];
+    if (/s$/.test(word) && word.length > 3 && !/(?:ss|us|is)$/.test(word)) forms.push(word.slice(0,-1));
+    if (/ies$/.test(word) && word.length > 4) forms.push(`${word.slice(0,-3)}y`);
+    return forms;
+  };
+  const requested = words(item), titleWords = words(title).flatMap(variants);
+  return requested.length > 0 && requested.every(word => variants(word).some(form => titleWords.includes(form)));
 }
 function validPrice(value) { return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 10000; }
 function explicitPrice(result) {
@@ -122,7 +128,7 @@ export function createPriceFinder({request = fetch, now = Date.now, serpKey = ()
       try { shopping = await getSerp(cacheKey,()=>serpSearch(item,serp)); serpOK = true; }
       catch (error) { serpError = error; }
     }
-    console.info('Price diagnostic:', JSON.stringify({serpConfigured: Boolean(serp), tavilyConfigured: Boolean(tavily), serpOK, shoppingCount: shopping.length, examples: shopping.slice(0, 5).map(r => ({ title: r.title, source: r.source, multiple: Boolean(r.multiple_sources), hasId: Boolean(r.product_id), hasToken: Boolean(r.immersive_product_page_token), hasLink: Boolean(r.link), price: r.price }))}));
+    console.info('Price diagnostic:', JSON.stringify({serpConfigured: Boolean(serp), tavilyConfigured: Boolean(tavily), serpOK, shoppingCount: shopping.length, examples: shopping.slice(0, 40).map(r => ({ title: r.title, source: r.source, multiple: Boolean(r.multiple_sources), hasId: Boolean(r.product_id), hasToken: Boolean(r.immersive_product_page_token), hasLink: Boolean(r.link), price: r.price }))}));
     const matches = stores.map(shop => {
       const candidates = shopping.flatMap(result => {
         if (result.multiple_sources || !sameSeller(result.source,shop) || !matchingItem(result.title,item)) return [];
@@ -138,7 +144,11 @@ export function createPriceFinder({request = fetch, now = Date.now, serpKey = ()
         (typeof result.product_id === 'string' && /^\d{1,32}$/.test(result.product_id)) ||
         (typeof result.immersive_product_page_token === 'string' && /^[A-Za-z0-9_+=\/-]{1,4096}$/.test(result.immersive_product_page_token))
       ));
-      candidates.sort((a,b)=>Number(Boolean(b.multiple_sources))-Number(Boolean(a.multiple_sources)));
+      // Prefer an offer already associated with a shop in this batch. A broad
+      // multi-seller product from an unrelated retailer may not include any
+      // nearby chain, even though it appears first in Shopping results.
+      const nearbySource = result => stores.some((shop,index)=>!matches[index] && sameSeller(result.source,shop));
+      candidates.sort((a,b)=>Number(nearbySource(b))-Number(nearbySource(a)) || Number(Boolean(b.multiple_sources))-Number(Boolean(a.multiple_sources)));
       if (candidates.length) {
         // Cache failures too, so a quota error does not trigger one retry per batch.
         const product = await getProduct(cacheKey,async()=>{

@@ -94,3 +94,26 @@ test('does not accept product offers when the product does not match the request
   }});
   assert.equal((await find(input))[0].price,null);
 });
+
+test('prefers a shopping result from a nearby seller over an unrelated multi-seller product',async()=>{
+  let chosenId,productCalls=0;
+  const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async url=>{
+    const params=new URL(url).searchParams;
+    if(params.get('engine')==='google_shopping') return response({shopping_results:[
+      {title:'Oreo cookies mini',source:'BevMo',product_id:'111',multiple_sources:true},
+      {title:'Oreo cookies',source:'CVS Pharmacy',product_id:'222'}
+    ]});
+    productCalls++;chosenId=params.get('product_id');
+    return response({product_results:{title:'Oreo cookies',stores:[{name:'CVS Pharmacy',title:'Oreo cookies',price:'$5.25',extracted_price:5.25,link:cvs.url}]}});
+  }});
+  const [result,other]=await Promise.all([find(input),find({...input,stores:[shop('Target')]})]);
+  assert.equal(chosenId,'222');assert.equal(productCalls,1);assert.equal(result[1].price,5.25);assert.equal(other[0].price,null);
+});
+
+test('matches singular and plural food names without accepting unrelated products',async()=>{
+  const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async()=>response({shopping_results:[
+    {...walmart,title:'Oreo chocolate sandwich cookie'},
+    {...walmart,title:'Chocolate cake',price:'$1.00',extracted_price:1}
+  ]})});
+  assert.equal((await find({...input,stores:[shop('Walmart')]}))[0].price,4);
+});
