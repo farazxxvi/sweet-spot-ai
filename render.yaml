@@ -9,6 +9,10 @@ services:
     envVars:
       - key: NODE_VERSION
         value: 22
+      - key: SERPAPI_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
       - key: GROQ_API_KEY
         sync: false
       - key: FRONTEND_ORIGIN

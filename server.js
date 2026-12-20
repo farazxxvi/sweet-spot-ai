@@ -1,5 +1,6 @@
 import express from 'express';
 import { findWithGroq } from './groq.js';
+import { createPriceFinder } from './prices.js';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { findNutrition } from './nutrition.js';
@@ -7,8 +8,10 @@ import { findNutrition } from './nutrition.js';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const TTL = 6 * 60 * 60 * 1000;
 const normalize = (value) => value.trim().replace(/\s+/g, ' ').toLowerCase();
+const searchPrices = createPriceFinder();
+const defaultPriceLookup = input => (process.env.SERPAPI_API_KEY || process.env.TAVILY_API_KEY) ? searchPrices(input) : findWithGroq(input);
 
-export function createApp({ lookup = async ({store,item,zip}) => (await findWithGroq({item,zip,stores:[{name:store}]}))[0], batchLookup = findWithGroq, nutritionLookup = findNutrition, shopFetch = fetch, now = Date.now } = {}) {
+export function createApp({ lookup = async ({store,item,zip}) => (await defaultPriceLookup({item,zip,stores:[{name:store}]}))[0], batchLookup = defaultPriceLookup, nutritionLookup = findNutrition, shopFetch = fetch, now = Date.now } = {}) {
   const app = express();
   const cache = new Map();
   const requests = new Map();
@@ -139,7 +142,8 @@ export function createApp({ lookup = async ({store,item,zip}) => (await findWith
     if (prior) batchCache.delete(key);
     const current=now(), ip=req.ip || 'unknown';
     for (const [client,value] of batchRequests) if (current >= value.reset) batchRequests.delete(client);
-    if (priceRequestActive || current < nextPriceStart) {
+    const paceForGroq = !process.env.SERPAPI_API_KEY && !process.env.TAVILY_API_KEY;
+    if (paceForGroq && (priceRequestActive || current < nextPriceStart)) {
       const retryAfterSeconds = priceRequestActive ? Math.max(20, Math.ceil((nextPriceStart - current) / 1000)) : Math.max(1, Math.ceil((nextPriceStart - current) / 1000));
       return res.status(429).json({error:'Price searches are being paced. Please wait.', retryAfterSeconds});
     }
@@ -147,8 +151,7 @@ export function createApp({ lookup = async ({store,item,zip}) => (await findWith
     if (limit.count >= 60) return res.status(429).json({error:'Too many searches. Please try again later.'});
     limit.count++; batchRequests.set(ip,limit);
     if (batchRequests.size > 5000) batchRequests.delete(batchRequests.keys().next().value);
-    priceRequestActive = true;
-    nextPriceStart = current + 20000;
+    if (paceForGroq) { priceRequestActive = true; nextPriceStart = current + 20000; }
     try {
       const results = await batchLookup(clean);
       if (!Array.isArray(results) || results.length !== clean.stores.length) throw new Error('Unexpected result');
@@ -158,10 +161,10 @@ export function createApp({ lookup = async ({store,item,zip}) => (await findWith
     } catch(error) {
       const code = error?.status === 429 ? 429 : error?.status === 503 ? 503 : 502;
       const retryAfterSeconds = code === 429 && Number.isFinite(error?.retryAfterSeconds) ? Math.max(1, Math.ceil(error.retryAfterSeconds)) : undefined;
-      if (retryAfterSeconds && retryAfterSeconds <= 120) nextPriceStart = Math.max(nextPriceStart, now() + retryAfterSeconds * 1000);
+      if (paceForGroq && retryAfterSeconds && retryAfterSeconds <= 120) nextPriceStart = Math.max(nextPriceStart, now() + retryAfterSeconds * 1000);
       return res.status(code).json({error:code === 429 ? 'The price service has reached a usage limit. Please try again later.' : code === 503 ? 'The price service needs a valid key and available usage.' : 'Prices could not be loaded. Please try again.', retryAfterSeconds});
     } finally {
-      priceRequestActive = false;
+      if (paceForGroq) priceRequestActive = false;
     }
   });
   app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars

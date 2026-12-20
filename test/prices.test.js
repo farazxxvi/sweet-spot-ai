@@ -1,0 +1,52 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createPriceFinder} from '../prices.js';
+const shop = (name, website = null) => ({name,website});
+const input = {item:'Oreo cookies',stores:[shop('Walmart'),shop('CVS Pharmacy')],zip:'11777'};
+const walmart = {title:'Oreo cookies 13 oz',source:'Walmart',price:'$4.00',extracted_price:4,link:'https://www.walmart.com/ip/oreo-cookies/12345'};
+const cvs = {title:'Oreo cookies 10 oz',url:'https://www.cvs.com/shop/oreo-cookies-prodid-12345',content:'Oreo cookies 10 oz. Current price $5.25.'};
+function response(body,status=200){return {ok:status===200,status,headers:{get:()=>null},json:async()=>body};}
+test('combines shopping prices with direct retailer results and shares requests across shop batches', async () => {
+  let serpCalls=0,tavilyCalls=0;
+  const request=async(url,options)=>{
+    if(String(url).startsWith('https://serpapi.com/')){serpCalls++; const q=new URL(url).searchParams;assert.equal(q.get('engine'),'google_shopping');assert.equal(q.get('api_key'),'serp-test');return response({shopping_results:[walmart]});}
+    tavilyCalls++;assert.equal(options.headers.Authorization,'Bearer tavily-test');assert.equal(JSON.parse(options.body).search_depth,'basic');return response({results:[cvs]});
+  };
+  const find=createPriceFinder({request,serpKey:()=> 'serp-test',tavilyKey:()=> 'tavily-test'});
+  let result=await find(input); assert.equal(result[0].price,4);assert.equal(result[1].price,5.25);
+  result=await find({...input,stores:[shop('Target'),shop('Walmart')]}); assert.equal(result[0].price,null);assert.equal(result[1].price,4);
+  assert.equal(serpCalls,1);assert.equal(tavilyCalls,1);
+});
+test('rejects wrong sellers, unsafe or non-product links, mismatched items and ambiguous snippets',async()=>{
+  const request=async url=>String(url).includes('serpapi.com')?response({shopping_results:[
+    {...walmart,source:'Target'}, {...walmart,link:'https://evil.example/ip/12345'}, {...walmart,title:'Chocolate cake'},
+    {...walmart,link:'https://www.walmart.com/search?q=oreo'}, {...walmart,multiple_sources:true}
+  ]}):response({results:[
+    {...cvs,content:'Oreo cookies: was $9.99 now $5.25'}, {...cvs,url:'javascript:alert(1)'},
+    {...cvs,content:'Shipping $5.25 for Oreo cookies'}, {...cvs,title:'Chocolate cake'},
+    {...cvs,url:'https://www.cvs.com/search?q=oreo'}
+  ]});
+  const find=createPriceFinder({request,serpKey:()=> 'x',tavilyKey:()=> 'y'});
+  const result=await find(input);assert.equal(result[0].price,null);assert.equal(result[1].price,null);
+});
+test('uses fallback if the shopping provider is unavailable and reports when both fail',async()=>{
+  const good=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=> 'y',request:async url=>String(url).includes('serpapi.com')?response({},429):response({results:[cvs]})});
+  assert.equal((await good(input))[1].price,5.25);
+  const bad=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=> 'y',request:async()=>response({},429)});
+  await assert.rejects(bad(input),error=>error.status===429 && error.retryAfterSeconds===60);
+  const noKeys=createPriceFinder({serpKey:()=>'',tavilyKey:()=>''});
+  await assert.rejects(noKeys(input),error=>error.status===503);
+});
+test('allows retailer links wrapped in Google URL redirects and ignores Google Shopping pages',async()=>{
+  const target='https://www.walmart.com/ip/oreo-cookies/12345';
+  const link='https://www.google.com/url?url='+encodeURIComponent(target);
+  const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async()=>response({shopping_results:[{...walmart,link}]})});
+  const result=await find({...input,stores:[shop('Walmart')]});assert.equal(result[0].sourceUrl,target);
+});
+
+test('coalesces simultaneous searches for the same dessert',async()=>{
+  let calls=0;
+  const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async()=>{calls++;await new Promise(resolve=>setTimeout(resolve,5));return response({shopping_results:[walmart]});}});
+  const [a,b]=await Promise.all([find({...input,stores:[shop('Walmart')]}),find({...input,stores:[shop('Target')]})]);
+  assert.equal(calls,1);assert.equal(a[0].price,4);assert.equal(b[0].price,null);
+});

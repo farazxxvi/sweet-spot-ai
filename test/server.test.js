@@ -91,3 +91,15 @@ test('paces price batches, permits cached results, and respects the provider ret
   time+=41000; response=await post('C'); assert.equal(response.status,429); assert.equal((await response.json()).retryAfterSeconds,1);
   time+=1000; assert.equal((await post('C')).status,200); assert.equal(calls,3);
 });
+
+test('new search providers are not delayed by the old Groq pacing', async t => {
+  const previous=process.env.SERPAPI_API_KEY;
+  process.env.SERPAPI_API_KEY='dummy-test-key';
+  const batchLookup=async ({stores})=>stores.map(s=>({store:s.name,price:null}));
+  const server=createApp({batchLookup,now:()=>100000}).listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  t.after(()=>{server.close();if(previous===undefined)delete process.env.SERPAPI_API_KEY;else process.env.SERPAPI_API_KEY=previous;});
+  const post=name=>fetch(`http://127.0.0.1:${server.address().port}/api/find-prices`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({item:'cookies',stores:[{name}]})});
+  assert.equal((await post('A')).status,200);const second=await post('B');assert.equal(second.status,200);
+  assert.doesNotMatch(await second.text(),/dummy-test-key/);
+});

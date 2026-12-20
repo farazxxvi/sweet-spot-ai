@@ -1,15 +1,17 @@
 # SweetSpot
 
-SweetSpot finds shops using OpenStreetMap and looks for online dessert prices with Groq browser search. The static frontend runs on GitHub Pages and the Node/Express backend runs on Render. Nutrition lookup uses USDA FoodData Central and Open Food Facts. Prices are online estimates from the linked retailer, not a guarantee of in-store price or stock. Search providers can return incomplete or inaccurate information; check the retailer.
+SweetSpot finds shops using OpenStreetMap and looks for online dessert prices with SerpApi's Google Shopping results and Tavily Search. The static frontend runs on GitHub Pages and the Node/Express backend runs on Render. Nutrition lookup uses USDA FoodData Central and Open Food Facts. Prices may be out of date or inaccurate; an online price does not confirm an in-store price or stock. Check the retailer.
 
 ## Configuration
 
-Set `GROQ_API_KEY` on the server (never in the frontend or repository). Set `FRONTEND_ORIGIN` to the exact frontend origin, for example `https://farazxxvi.github.io`. Optionally set `GROQ_MODEL` to a Groq model supporting browser search; the default is `openai/gpt-oss-20b`. Use a Groq plan that supports the browser-search tool. The Groq API has rate limits and may charge for usage; review the current provider terms and set account spending limits.
+Set `SERPAPI_API_KEY` and `TAVILY_API_KEY` on the server, never in frontend files or the repository. Either provider can work alone; SerpApi supplies structured shopping listings, and Tavily searches for missing retailer listings. If neither is configured, the existing `GROQ_API_KEY` can continue to serve searches during migration. Set `FRONTEND_ORIGIN` to the exact frontend origin, such as `https://farazxxvi.github.io`.
 
-The GitHub Pages URL uses the backend specified in `public/config.js`. Location defaults to Port Jefferson, New York. A user can enter a US ZIP or explicitly request a one-time device location. OpenStreetMap, Overpass, ZIP lookup and the price provider receive data needed for their respective searches.
+The provider caches a broad search by dessert for 15 minutes and shares it across shop batches. A search normally uses up to one SerpApi request and one Tavily basic-search request when a fallback is needed. SerpApi and Tavily have separate monthly quotas and rate limits; paid plans or enabled pay-as-you-go may incur charges. Free plans and terms can change. Do not enable billing unless intended.
+
+The GitHub Pages frontend uses the backend specified in `public/config.js`. Location defaults to Port Jefferson, New York. A user can enter a US ZIP or explicitly request a one-time device location. ZIP and location identify nearby shops, while product searches return online listings that may not reflect local pricing. OpenStreetMap, Overpass, ZIP lookup and the search providers receive data needed for their respective requests.
 
 ## Run locally
 
-Use Node 20 or later, install dependencies with `npm install`, set `GROQ_API_KEY` in your environment, and run `npm start`. Open http://localhost:3000. Run the tests with `npm test`. Never commit API keys.
+Use Node 20 or later, install dependencies with `npm install`, set the provider API keys in your environment, and run `npm start`. Open http://localhost:3000. Run tests with `npm test`. Never commit API keys.
 
-The server batches up to 3 shops per price request and caches each batch for 30 minutes. A direct product link on the expected retailer's site and a matching item name are required before displaying a price. The provider may still return stale or incorrect prices; the link lets visitors confirm details. Results depend on map coverage, retailer websites, provider availability and quotas.
+Prices are displayed only for an item with a matching retailer and a direct seller product link. Tavily snippets must also contain a single unambiguous price. Search results may nevertheless be stale or wrong; visitors should verify prices with the retailer. Retailer coverage, account limits and upstream availability affect results.
