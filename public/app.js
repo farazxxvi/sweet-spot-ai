@@ -43,9 +43,20 @@ async function lookup(entry, groups, zip) {
   try {
     const response = await fetch(`${API_BASE}/api/find-prices`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({item:entry.item, zip, stores: groups.map(group => ({name:group.shop.name, website:group.shop.website || null}))}), signal:controller.signal });
     let data; try { data = await response.json(); } catch { throw new Error('The price service returned an unexpected response.'); }
-    if (!response.ok) throw Object.assign(new Error(data.error || 'Price lookup failed.'), { status: response.status });
+    if (!response.ok) throw Object.assign(new Error(data.error || 'Price lookup failed.'), { status: response.status, retryAfterSeconds: data.retryAfterSeconds });
     return data;
   } finally { clearTimeout(timer); }
+}
+async function lookupWithRetry(entry, batch, zip) {
+  for (let attempts = 0; ; attempts++) {
+    try { return await lookup(entry, batch, zip); }
+    catch (error) {
+      const seconds = Number(error.retryAfterSeconds);
+      if (error.status !== 429 || !Number.isFinite(seconds) || seconds < 1 || seconds > 120 || attempts >= 5) throw error;
+      showStatus(`Taking a short break to stay within the search limit. Retrying in ${Math.ceil(seconds)} seconds…`);
+      await new Promise(resolve => setTimeout(resolve, Math.ceil(seconds) * 1000));
+    }
+  }
 }
 form.addEventListener('submit', async event => {
   event.preventDefault(); if (submit.disabled || !form.reportValidity()) return;
@@ -74,7 +85,7 @@ form.addEventListener('submit', async event => {
     for (let next = 0; next < searches.length; next += BATCH_SIZE) {
       const batch = searches.slice(next, next + BATCH_SIZE);
       try {
-        const response = await lookup(entry, batch, zip);
+        const response = await lookupWithRetry(entry, batch, zip);
         if (!Array.isArray(response.results) || response.results.length !== batch.length) throw new Error('The price service returned an unexpected response.');
         batch.forEach((group, i) => {
           const data = response.results[i] || {};

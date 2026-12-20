@@ -44,8 +44,10 @@ export async function findWithGroq({ item, stores, zip = '' }, { apiKey = proces
     }), signal: AbortSignal.timeout(90000)
   });
   if (!response.ok) {
-    const status = response.status === 429 || response.status === 402 ? 429 : response.status === 401 || response.status === 403 ? 503 : 502;
-    throw Object.assign(new Error('Price service request failed.'), { status });
+    const status = response.status === 429 ? 429 : [401, 402, 403].includes(response.status) ? 503 : 502;
+    const rawRetry = response.headers?.get?.('retry-after');
+    const retryAfterSeconds = status === 429 ? (rawRetry == null ? 60 : Number(rawRetry)) : undefined;
+    throw Object.assign(new Error('Price service request failed.'), { status, retryAfterSeconds });
   }
   const data = await response.json();
   if (data?.error) throw Object.assign(new Error('Price service did not complete.'), {status:502});

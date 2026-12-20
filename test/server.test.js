@@ -77,3 +77,17 @@ test('shop endpoint validates coordinates, falls back and caches results', async
   assert.equal((await response.json()).elements[0].tags.name,'Test shop');
   assert.equal((await post({lat:40,lon:-73})).status,200); assert.equal(calls,2);
 });
+
+test('paces price batches, permits cached results, and respects the provider retry delay', async t => {
+  let time=100000, calls=0;
+  const batchLookup=async ({stores})=>{calls++; if(calls===2) throw Object.assign(new Error('rate limit'), {status:429,retryAfterSeconds:42}); return stores.map(s=>({store:s.name,price:null}));};
+  const server=createApp({batchLookup,now:()=>time}).listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve)); t.after(()=>server.close());
+  const post=name=>fetch(`http://127.0.0.1:${server.address().port}/api/find-prices`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({item:'cookies',stores:[{name}]})});
+  assert.equal((await post('A')).status,200);
+  assert.equal((await (await post('A')).json()).cached,true);
+  let response=await post('B'); assert.equal(response.status,429); assert.equal((await response.json()).retryAfterSeconds,20); assert.equal(calls,1);
+  time+=20000; response=await post('B'); assert.equal(response.status,429); assert.equal((await response.json()).retryAfterSeconds,42);
+  time+=41000; response=await post('C'); assert.equal(response.status,429); assert.equal((await response.json()).retryAfterSeconds,1);
+  time+=1000; assert.equal((await post('C')).status,200); assert.equal(calls,3);
+});

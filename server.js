@@ -16,6 +16,8 @@ export function createApp({ lookup = async ({store,item,zip}) => (await findWith
   const nutritionCache = new Map();
   const batchCache = new Map();
   const batchRequests = new Map();
+  let nextPriceStart = 0;
+  let priceRequestActive = false;
   const shopsCache = new Map();
   const shopsRequests = new Map();
   const frontendOrigin = process.env.FRONTEND_ORIGIN?.trim().replace(/\/$/, '');
@@ -137,10 +139,16 @@ export function createApp({ lookup = async ({store,item,zip}) => (await findWith
     if (prior) batchCache.delete(key);
     const current=now(), ip=req.ip || 'unknown';
     for (const [client,value] of batchRequests) if (current >= value.reset) batchRequests.delete(client);
+    if (priceRequestActive || current < nextPriceStart) {
+      const retryAfterSeconds = priceRequestActive ? Math.max(20, Math.ceil((nextPriceStart - current) / 1000)) : Math.max(1, Math.ceil((nextPriceStart - current) / 1000));
+      return res.status(429).json({error:'Price searches are being paced. Please wait.', retryAfterSeconds});
+    }
     const limit=batchRequests.get(ip) || {count:0,reset:current+15*60*1000};
-    if (limit.count >= 24) return res.status(429).json({error:'Too many searches. Please try again later.'});
+    if (limit.count >= 60) return res.status(429).json({error:'Too many searches. Please try again later.'});
     limit.count++; batchRequests.set(ip,limit);
     if (batchRequests.size > 5000) batchRequests.delete(batchRequests.keys().next().value);
+    priceRequestActive = true;
+    nextPriceStart = current + 20000;
     try {
       const results = await batchLookup(clean);
       if (!Array.isArray(results) || results.length !== clean.stores.length) throw new Error('Unexpected result');
@@ -149,7 +157,11 @@ export function createApp({ lookup = async ({store,item,zip}) => (await findWith
       return res.json({results,cached:false});
     } catch(error) {
       const code = error?.status === 429 ? 429 : error?.status === 503 ? 503 : 502;
-      return res.status(code).json({error:code === 429 ? 'The price service has reached a usage limit. Please try again later.' : code === 503 ? 'The price service is not configured or needs a valid key.' : 'Prices could not be loaded. Please try again.'});
+      const retryAfterSeconds = code === 429 && Number.isFinite(error?.retryAfterSeconds) ? Math.max(1, Math.ceil(error.retryAfterSeconds)) : undefined;
+      if (retryAfterSeconds && retryAfterSeconds <= 120) nextPriceStart = Math.max(nextPriceStart, now() + retryAfterSeconds * 1000);
+      return res.status(code).json({error:code === 429 ? 'The price service has reached a usage limit. Please try again later.' : code === 503 ? 'The price service needs a valid key and available usage.' : 'Prices could not be loaded. Please try again.', retryAfterSeconds});
+    } finally {
+      priceRequestActive = false;
     }
   });
   app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars

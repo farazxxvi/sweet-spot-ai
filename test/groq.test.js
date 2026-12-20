@@ -32,3 +32,9 @@ test('reports missing credentials and quota errors', async () => {
   await assert.rejects(findWithGroq(input,{apiKey:''}), error => error.status===503);
   await assert.rejects(findWithGroq(input,{apiKey:'test',request:async()=>({ok:false,status:429})}),error=>error.status===429);
 });
+
+test('passes the service retry delay through and does not treat billing failures as a minute limit', async () => {
+  const headers={get:name=>name==='retry-after'?'17':null};
+  await assert.rejects(findWithGroq(input,{apiKey:'test',request:async()=>({ok:false,status:429,headers})}),error=>error.status===429 && error.retryAfterSeconds===17);
+  await assert.rejects(findWithGroq(input,{apiKey:'test',request:async()=>({ok:false,status:402})}),error=>error.status===503);
+});
