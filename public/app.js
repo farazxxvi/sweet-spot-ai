@@ -6,7 +6,7 @@ const recentList = document.querySelector('#recent-list');
 const clearButton = document.querySelector('#clear-recent');
 const HISTORY_KEY = 'sweetspot.nearby-history.v2';
 const API_BASE = (window.SWEET_TREAT_API_BASE || '').trim().replace(/\/$/, '');
-const BATCH_SIZE = 12;
+const BATCH_SIZE = 3;
 const locateButton = document.querySelector('#show-nearby');
 function readStorage(key, fallback) { try { const value = localStorage.getItem(key); return value === null ? fallback : JSON.parse(value); } catch { return fallback; } }
 function writeStorage(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} }
@@ -66,7 +66,9 @@ form.addEventListener('submit', async event => {
       if (!groups.has(key)) groups.set(key, { shop, indexes: [] });
       groups.get(key).indexes.push(index);
     });
-    const searches = [...groups.values()];
+    // Check chains that commonly publish product pages first.
+    const chains = /\b(walmart|target|cvs|walgreens|stop\s*(?:and|&)\s*shop|shoprite|whole foods|costco|wegmans|kroger|aldi|publix)\b/i;
+    const searches = [...groups.values()].sort((a, b) => Number(chains.test(b.shop.name)) - Number(chains.test(a.shop.name)));
     let done = 0, found = 0, missing = 0, errors = 0, stoppedForLimit = false;
     showStatus(`Looking for “${entry.item}” at ${shops.length} nearby shops.`);
     for (let next = 0; next < searches.length; next += BATCH_SIZE) {

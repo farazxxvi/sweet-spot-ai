@@ -12,4 +12,4 @@ The GitHub Pages URL uses the backend specified in `public/config.js`. Location 
 
 Use Node 20 or later, install dependencies with `npm install`, set `GROQ_API_KEY` in your environment, and run `npm start`. Open http://localhost:3000. Run the tests with `npm test`. Never commit API keys.
 
-The server batches up to 12 shops per price request and caches each batch for 30 minutes. A direct product link on the expected retailer's site and a matching item name are required before displaying a price. The provider may still return stale or incorrect prices; the link lets visitors confirm details. Results depend on map coverage, retailer websites, provider availability and quotas.
+The server batches up to 3 shops per price request and caches each batch for 30 minutes. A direct product link on the expected retailer's site and a matching item name are required before displaying a price. The provider may still return stale or incorrect prices; the link lets visitors confirm details. Results depend on map coverage, retailer websites, provider availability and quotas.
