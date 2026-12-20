@@ -15,6 +15,23 @@
     render();
   });
   render();
+  const darkToggle = document.getElementById('dark-toggle');
+  let dark = false;
+  try { dark = localStorage.getItem('sweetspot.dark') === 'true'; } catch {}
+  function renderDark() {
+    document.documentElement.dataset.colorScheme = dark ? 'dark' : 'light';
+    if (darkToggle) {
+      darkToggle.textContent = dark ? 'Light mode' : 'Dark mode';
+      darkToggle.setAttribute('aria-pressed', String(dark));
+      darkToggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    }
+  }
+  if (darkToggle) darkToggle.addEventListener('click', () => {
+    dark = !dark;
+    try { localStorage.setItem('sweetspot.dark', String(dark)); } catch {}
+    renderDark();
+  });
+  renderDark();
   const zipToggle = document.getElementById('zip-toggle');
   zipToggle.addEventListener('click', () => {
     document.getElementById('zip-field').hidden = false;

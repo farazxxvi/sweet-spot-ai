@@ -9,19 +9,21 @@
   <link rel="icon" type="image/svg+xml" href="./logo.svg">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
   <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./modern.css?v=20261220-1">
-  <script src="./theme.js?v=20261219-2" defer></script>
+  <link rel="stylesheet" href="./modern.css?v=20261220-3">
+  <link rel="stylesheet" href="./discovery.css?v=20261220-1">
+  <script src="./theme.js?v=20261220-3" defer></script>
   <script src="./config.js" defer></script>
-  <script src="./app.js?v=20261220-1" defer></script>
+  <script src="./app.js?v=20261220-3" defer></script>
+  <script src="./discovery.js?v=20261220-1" defer></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
-  <script src="./nearby.js?v=20261220-2" defer></script>
+  <script src="./nearby.js?v=20261220-3" defer></script>
   <script src="./nutrition-ui.js" defer></script>
   <script src="./presentation.js" defer></script>
 </head>
 <body>
   <header class="site-header">
     <a class="brand" href="#top" aria-label="Sweet Spot home"><img src="./logo.svg" width="36" height="36" alt=""><span>Sweet Spot</span></a>
-    <nav aria-label="Main navigation"><a href="#search">Find a treat</a><a href="#nutrition">Nutrition</a><a href="#presentation">Our story</a><button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="true">Classic view</button></nav>
+    <nav aria-label="Main navigation"><a href="#search">Find a treat</a><a href="#nutrition">Nutrition</a><a href="#presentation">Our story</a><button id="dark-toggle" class="theme-toggle" type="button" aria-pressed="false">Dark mode</button><button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="true">Classic view</button></nav>
   </header>
   <main id="top">
     <section class="hero" id="search" aria-labelledby="hero-title">
@@ -30,16 +32,18 @@
       <p class="hero-copy">Craving something? Find nearby shops and see what your favorite treat might cost.</p>
       <form id="search-form" class="search-form">
         <div class="search-input"><label class="visually-hidden" for="item">What treat are you looking for?</label><span class="search-symbol" aria-hidden="true">⌕</span><input id="item" name="item" placeholder="Try chocolate chip cookies..." maxlength="150" required></div>
-        <div class="zip-input" id="zip-field" hidden><label for="zip">ZIP code</label><input id="zip" name="zip" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{5}" maxlength="5" placeholder="11777" aria-describedby="location-note location-feedback"><button type="button" class="zip-apply" id="zip-apply">Show shops</button></div>
+        <div class="zip-input" id="zip-field" hidden><label for="zip">ZIP code</label><input id="zip" name="zip" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{5}" maxlength="5" placeholder="11777" aria-describedby="location-note location-feedback"><button type="button" class="zip-apply" id="zip-apply">Show shops</button><label for="town">Or town or city</label><input id="town" name="town" autocomplete="address-level2" maxlength="100" placeholder="Port Jefferson, NY"><button type="button" class="zip-apply" id="town-apply">Find town</button><label class="visually-hidden" for="town-options">Choose a matching town</label><select id="town-options" hidden></select><button type="button" class="zip-apply" id="town-confirm" hidden>Use selected town</button></div>
         <button class="primary" id="submit" type="submit"><span>Find nearby prices</span><span aria-hidden="true">↗</span></button>
       </form>
-      <p class="search-note" id="location-note">No active live location tracking. We ask for your location once to find nearby shops. <button type="button" class="zip-toggle" id="zip-toggle" aria-controls="zip-field" aria-expanded="false">Enter a ZIP code</button> <span id="location-feedback" role="status" aria-live="polite"></span></p>
+      <p class="search-note" id="location-note">No active live location tracking. We ask for your location once to find nearby shops. <button type="button" class="zip-toggle" id="zip-toggle" aria-controls="zip-field" aria-expanded="false">Enter a ZIP code or town</button> <span id="location-feedback" role="status" aria-live="polite"></span></p>
       <div class="result-area" aria-live="polite" aria-atomic="true"><div id="status" class="status" role="status" hidden></div><div id="result" hidden></div></div>
     </section>
     <section class="nearby section-wrap" aria-labelledby="nearby-title">
       <div class="section-heading"><div><span class="section-kicker">LET’S GO EXPLORING</span><h2 id="nearby-title">A little closer to your treat<span class="accent">.</span></h2><p>See nearby shops before searching. After a treat search, shops with a found price appear first and on the map.</p></div></div>
-      <p class="nearby-privacy">Your chosen area is shared with map and shop-data providers; your search and shop names are used to find online prices. Online prices may be inaccurate or change, and local stock is not verified. Check the retailer before visiting.</p>
+      <p class="nearby-privacy">Your chosen area is shared with map and shop-data providers; your search and shop names are used to find online prices. Online prices may be inaccurate or change, and local stock is not verified. Manual restock checks use search credits and may return cached online results. Check the retailer before visiting.</p>
       <button class="nearby-locate" id="show-nearby" type="button">Use my location</button>
+      <button class="nearby-locate open-now-toggle" id="open-now-toggle" type="button" aria-pressed="false">Open now</button>
+      <p id="open-now-note" role="status"></p>
       <p class="nearby-status" id="nearby-status" role="status" aria-live="polite">Finding your location. If location is unavailable, enter a ZIP code above.</p>
       <div class="nearby-content" id="nearby-content">
         <div id="nearby-map" class="nearby-map" aria-label="Map showing shops"></div>
@@ -61,6 +65,7 @@
       </div>
     </section>
   </main>
+  <nav class="mobile-nav" aria-label="Mobile navigation"><a href="#search">Search</a><a href="#nearby-title">Shops</a><a href="#nutrition">Nutrition</a><a href="#presentation">Our story</a></nav>
   <footer><a class="footer-brand" href="#top"><img src="./logo.svg" width="34" height="34" alt=""> Sweet Spot</a><div><p>Created by Faraz Hossain, Kieran Browne, Austin Nam and Milo Gugliucci.</p><p>Made for the Roslyn High School Hackathon 2026.</p><p>Having a problem? <a href="mailto:faraz.enayet@gmail.com">Email us</a>.</p></div><a href="#top">Back to top ↑</a></footer>
 </body>
 </html>

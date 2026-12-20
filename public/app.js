@@ -96,12 +96,12 @@ form.addEventListener('submit', async event => {
           const data = response.results[i] || {};
           const hasPrice = typeof data.price === 'number' && Number.isFinite(data.price) && data.price > 0 && typeof data.sourceUrl === 'string';
           if (hasPrice) found += group.indexes.length; else missing += group.indexes.length;
-          for (const index of group.indexes) window.updateNearbyPrice(index, { text: displayPrice(data), sourceUrl: hasPrice ? data.sourceUrl : null, hasPrice, price: data.price });
+          for (const index of group.indexes) window.updateNearbyPrice(index, { text: displayPrice(data), sourceUrl: hasPrice ? data.sourceUrl : null, hasPrice, price: data.price, imageUrl: data.imageUrl, availability: data.availability, item: entry.item });
         });
       } catch (error) {
         for (const group of batch) {
           errors += group.indexes.length;
-          for (const index of group.indexes) window.updateNearbyPrice(index, { text: error.name === 'AbortError' ? 'Price search timed out.' : (error.message || 'Price lookup failed.') });
+          for (const index of group.indexes) window.updateNearbyPrice(index, { text: error.name === 'AbortError' ? 'Price search timed out.' : (error.message || 'Price lookup failed.'), item: entry.item });
         }
         if (error.status === 429) stoppedForLimit = true;
       }
@@ -109,7 +109,7 @@ form.addEventListener('submit', async event => {
       showStatus(`Checked ${done} of ${shops.length} shops. Prices and stock can vary by location.`);
       renderSummary(found, missing, errors, shops.length);
       if (stoppedForLimit) {
-        for (const group of searches.slice(next + BATCH_SIZE)) for (const index of group.indexes) window.updateNearbyPrice(index, { text: 'Not checked because the price service reached a limit.' });
+        for (const group of searches.slice(next + BATCH_SIZE)) for (const index of group.indexes) window.updateNearbyPrice(index, { text: 'Not checked because the price service reached a limit.', item: entry.item });
         renderSummary(found, missing, errors, shops.length, shops.length - done);
         break;
       }

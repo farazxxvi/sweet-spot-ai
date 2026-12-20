@@ -1,7 +1,49 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp } from '../server.js';
+import { createApp, findRecommendation } from '../server.js';
 const sample = { productName: 'Cookies', store: 'Target', price: 4.25, currency: 'USD', unitSize: '12 oz', sourceUrl: 'https://example.com/item', notes: 'Check store.' };
+test('requests a small JSON candy recommendation from Groq without exposing the key',async()=>{
+  const recommendation=await findRecommendation({craving:'chocolate',candidates:['Kit Kat','Snickers']},{apiKey:'private-test-key',request:async(url,options)=>{
+    assert.equal(url,'https://api.groq.com/openai/v1/chat/completions');assert.equal(options.headers.Authorization,'Bearer private-test-key');
+    const payload=JSON.parse(options.body);assert.equal(payload.model,'openai/gpt-oss-20b');assert.equal(payload.response_format.type,'json_object');
+    assert.deepEqual(JSON.parse(payload.messages[1].content).candidates,['Kit Kat','Snickers']);
+    return {ok:true,json:async()=>({choices:[{message:{content:'{"recommendation":"Kit Kat"}'}}]})};
+  }});
+  assert.equal(recommendation,'Kit Kat');
+  await assert.rejects(findRecommendation({craving:'x',candidates:['Kit Kat']},{apiKey:'',request:async()=>{throw Error('unexpected request');}}),error=>error.status===503);
+  await assert.rejects(findRecommendation({craving:'x',candidates:['Kit Kat']},{apiKey:'test',request:async()=>({ok:false,status:429})}),error=>error.status===429);
+});
+
+test('recommendation endpoint only returns an allowed choice and caches it',async t=>{
+  let calls=0;
+  const server=createApp({recommendationLookup:async({craving})=>{calls++;return craving==='invalid output'?'Invented Candy':'Kit Kat';}}).listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));t.after(()=>server.close());
+  const post=body=>fetch(`http://127.0.0.1:${server.address().port}/api/recommendations`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  assert.equal((await post({craving:'',candidates:['Kit Kat']})).status,400);
+  assert.equal((await post({craving:'chocolate',candidates:['Invented Candy']})).status,400);
+  const body={craving:'chocolate',candidates:['Kit Kat','Snickers']};
+  const first=await post(body);assert.equal(first.status,200);assert.equal((await first.json()).recommendation,'Kit Kat');
+  assert.equal((await post(body)).status,200);assert.equal(calls,1);
+  assert.equal((await post({craving:'invalid output',candidates:['Kit Kat']})).status,502);
+});
+
+test('availability checks are on demand and disclose cached online-only data',async t=>{
+  let calls=0;
+  const availabilityLookup=async ({item,store})=>{
+    calls++;assert.equal(item,'Oreo cookies');assert.equal(store,'Walmart');
+    return {productName:item,price:4,sourceUrl:'https://www.walmart.com/ip/oreo-cookies/123',availability:{online:'in_stock',local:'in_stock'}};
+  };
+  const server=createApp({availabilityLookup,now:()=>0}).listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));t.after(()=>server.close());
+  const post=body=>fetch(`http://127.0.0.1:${server.address().port}/api/check-availability`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  assert.equal((await post({item:'',store:'Walmart'})).status,400);
+  for(let i=0;i<2;i++) {
+    const result=await (await post({item:'Oreo cookies',store:'Walmart'})).json();
+    assert.deepEqual(result.availability,{online:'in_stock',local:'unknown'});
+    assert.equal(result.providerMayBeCached,true);assert.match(result.note,/cached.*hour/i);
+  }
+  assert.equal(calls,2);
+});
 test('validates input, caches normalized lookups, and expires after six hours', async t => {
   let calls = 0, time = 0;
   const app = createApp({ lookup: async () => { calls++; return sample; }, now: () => time });

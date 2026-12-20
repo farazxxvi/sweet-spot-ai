@@ -13,6 +13,10 @@
   let lastPosition = null;
   let locationRequest = null;
   let locationFailed = false;
+  let openNowOnly = false;
+  let previewMode = false;
+  let selectedTown = null;
+  let townCandidates = [];
   const areaCache = new Map();
   const shopRadii = [5000, 10000, 20000];
   const portJefferson = { coords: { latitude: 40.9457, longitude: -73.0611 } };
@@ -51,6 +55,14 @@
     } catch { return null; }
   }
 
+  function safeProductImage(value) {
+    if (typeof value !== 'string' || value.length > 2000) return null;
+    try {
+      const url = new URL(value);
+      return url.protocol === 'https:' && !url.username && !url.password && !url.port && /(?:^|\.)(?:gstatic\.com|googleusercontent\.com)$/i.test(url.hostname) ? url.href : null;
+    } catch { return null; }
+  }
+
   function externalLink(label, url) {
     const link = document.createElement('a');
     link.textContent = label;
@@ -58,6 +70,41 @@
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     return link;
+  }
+
+  function addRestockControl(entry, item) {
+    if (typeof item !== 'string' || !item.trim()) return;
+    const controls = entry.card.querySelector('.nearby-actions');
+    if (!controls || controls.querySelector('.check-restock')) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'check-restock';
+    button.textContent = 'Check restock';
+    button.setAttribute('aria-label', `Check online availability of ${item} at ${entry.shop.name}`);
+    const message = document.createElement('p');
+    message.className = 'restock-status';
+    message.setAttribute('role', 'status');
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      message.textContent = 'Checking online availability…';
+      try {
+        const base = String(window.SWEET_TREAT_API_BASE || '').trim().replace(/\/$/, '');
+        const response = await fetch(`${base}/api/check-availability`, {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({item, store:entry.shop.name}), signal:AbortSignal.timeout(45000)
+        });
+        if (!response.ok) throw new Error('Availability check failed. Please try again later.');
+        const data = await response.json();
+        const online = data.availability?.online;
+        message.textContent = `${online === 'in_stock' ? 'Reported in stock online.' : online === 'out_of_stock' ? 'Reported out of stock online.' : 'Online availability is unknown.'} Local store stock is unknown. The provider may show cached results.`;
+        const source = safeWebsite(data.sourceUrl);
+        if (source) message.append(document.createTextNode(' '), externalLink('Check retailer ↗', source));
+      } catch (error) {
+        message.textContent = error.name === 'AbortError' ? 'Availability check timed out. Please try again.' : 'Availability check failed. Please try again later.';
+      } finally { button.disabled = false; }
+    });
+    controls.append(button);
+    entry.card.append(message);
   }
 
   function shopPopup(shop) {
@@ -85,10 +132,68 @@
   // Show a neutral map while the browser requests a one-time location.
   if (!setupMap()) { mapElement.hidden = true; status.textContent = 'The map could not load. You can still search for nearby shops.'; }
 
+  // OSM schedules are only evaluated when they contain an explicit IANA time zone.
+  // Unknown, holiday-dependent or unsupported schedules are never assumed open.
+  function shopOpenNow(hours, timezone) {
+    if (typeof hours !== 'string') return null;
+    const value = hours.trim();
+    if (value === '24/7') return true;
+    if (typeof timezone !== 'string' || !timezone.trim()) return null;
+    const dayNames = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+    let parts;
+    try {
+      parts = new Intl.DateTimeFormat('en-US', { timeZone:timezone.trim(), weekday:'short', hour:'2-digit', minute:'2-digit', hourCycle:'h23' }).formatToParts(new Date());
+    } catch { return null; }
+    const weekDay = {Mon:0,Tue:1,Wed:2,Thu:3,Fri:4,Sat:5,Sun:6}[parts.find(part => part.type === 'weekday')?.value];
+    const current = Number(parts.find(part => part.type === 'hour')?.value) * 60 + Number(parts.find(part => part.type === 'minute')?.value);
+    if (weekDay === undefined || !Number.isFinite(current)) return null;
+    const rules = [];
+    for (const clause of value.split(';')) {
+      const match = clause.trim().match(/^((?:Mo|Tu|We|Th|Fr|Sa|Su)(?:-(?:Mo|Tu|We|Th|Fr|Sa|Su))?(?:,(?:Mo|Tu|We|Th|Fr|Sa|Su)(?:-(?:Mo|Tu|We|Th|Fr|Sa|Su))?)*)\s+(\d{2}):(\d{2})-(\d{2}):(\d{2})$/);
+      if (!match) return null;
+      const start = Number(match[2]) * 60 + Number(match[3]);
+      const end = Number(match[4]) * 60 + Number(match[5]);
+      if (Number(match[2]) > 23 || Number(match[3]) > 59 || Number(match[4]) > 24 || Number(match[5]) > 59 || (Number(match[4]) === 24 && Number(match[5]) !== 0) || end <= start) return null;
+      const days = [];
+      for (const section of match[1].split(',')) {
+        const [first, last] = section.split('-');
+        let day = dayNames.indexOf(first), lastDay = dayNames.indexOf(last || first);
+        while (true) { days.push(day); if (day === lastDay) break; day = (day + 1) % 7; }
+      }
+      rules.push({days, start, end});
+    }
+    return rules.some(rule => rule.days.includes(weekDay) && current >= rule.start && current < rule.end);
+  }
+
+  function candyMarker(coords, name) {
+    const options = {title:name};
+    if (typeof L.divIcon === 'function') options.icon = L.divIcon({className:'candy-marker', html:'<span aria-hidden="true">🍬</span>', iconSize:[36,36], iconAnchor:[18,18]});
+    return L.marker(coords, options);
+  }
+
+  function refreshOpenFilter() {
+    let visible = 0;
+    for (const entry of shopCards) {
+      // Re-evaluate schedules on every filter change; a tab can stay open for hours.
+      entry.shop.openNow = shopOpenNow(entry.shop.openingHours, entry.shop.timezone);
+      const shown = !openNowOnly || entry.shop.openNow === true;
+      entry.card.hidden = !shown;
+      if (shown) visible++;
+      const shouldPin = shown && (previewMode || entry.hasPrice);
+      if (!shouldPin && markers && entry.marker) { markers.removeLayer(entry.marker); entry.marker = null; }
+      if (shouldPin && markers && !entry.marker && window.L) {
+        try { entry.marker = candyMarker([entry.shop.lat, entry.shop.lon], entry.shop.name).bindPopup(shopPopup(entry.shop)).addTo(markers); } catch {}
+      }
+    }
+    const note = document.getElementById('open-now-note');
+    if (note) note.textContent = openNowOnly ? `${visible} ${visible === 1 ? 'shop is' : 'shops are'} reported open. Shops with unknown hours are hidden; check before visiting.` : '';
+  }
+
   function showShops(shops, lat, lon, preview = false, radius = 5000) {
     list.replaceChildren();
     priceSlots = [];
     shopCards = [];
+    previewMode = preview;
     let mapReady = setupMap();
     try {
       if (mapReady) {
@@ -118,7 +223,7 @@
       let marker = null;
       if (preview && mapReady) {
         try {
-          marker = L.marker([shop.lat, shop.lon]).bindPopup(shopPopup(shop)).addTo(markers);
+          marker = candyMarker([shop.lat, shop.lon], shop.name).bindPopup(shopPopup(shop)).addTo(markers);
         } catch {}
       }
       shopCards.push({ shop, card, marker, hasPrice: false, price: null });
@@ -130,6 +235,7 @@
       list.append(card);
     });
     reorderShops();
+    refreshOpenFilter();
     if (!shops.length) {
       const empty = document.createElement('p');
       empty.className = 'empty';
@@ -241,9 +347,9 @@
     if (hasPrice !== entry.hasPrice) {
       entry.hasPrice = hasPrice;
       if (markers && entry.marker) { markers.removeLayer(entry.marker); entry.marker = null; }
-      if (hasPrice && markers && window.L) {
+      if (hasPrice && (!openNowOnly || entry.shop.openNow === true) && markers && window.L) {
         try {
-          entry.marker = L.marker([entry.shop.lat, entry.shop.lon]).bindPopup(shopPopup(entry.shop)).addTo(markers);
+          entry.marker = candyMarker([entry.shop.lat, entry.shop.lon], entry.shop.name).bindPopup(shopPopup(entry.shop)).addTo(markers);
         } catch { entry.marker = null; }
       }
     }
@@ -254,7 +360,25 @@
     slot.append(message);
     const url = safeWebsite(result.sourceUrl);
     if (url) slot.append(document.createTextNode(' '), externalLink('View price source ↗', url));
-
+    if (hasPrice) {
+      const imageUrl = safeProductImage(result.imageUrl);
+      if (imageUrl) {
+        const image = document.createElement('img');
+        image.src = imageUrl;
+        image.alt = '';
+        image.loading = 'lazy';
+        image.referrerPolicy = 'no-referrer';
+        image.className = 'product-thumbnail';
+        image.addEventListener('error', () => image.remove());
+        slot.append(image);
+      }
+      const stock = document.createElement('span');
+      stock.className = 'online-availability';
+      const online = result.availability?.online;
+      stock.textContent = online === 'in_stock' ? 'Online: in stock · Local stock unknown' : online === 'out_of_stock' ? 'Online: out of stock · Local stock unknown' : 'Online availability and local stock unknown';
+      slot.append(stock);
+    }
+    addRestockControl(entry, result.item);
   };
 
   window.findNearbyShops = async ({ preview = false, defaultLocation = false, zip = '', useDevice = false, clearZip = false } = {}) => {
@@ -276,12 +400,19 @@
         if (!place) throw new Error('invalid-zip');
         position = { coords: { latitude: Number(place.latitude), longitude: Number(place.longitude) } };
         locationLabel = `${place['place name'] || 'ZIP'} ${enteredZip}`;
+        selectedTown = null;
         clearLocationPrompt();
+      } else if (!defaultLocation && !useDevice && selectedTown) {
+        position = selectedTown.position;
+        locationLabel = selectedTown.label;
       } else if (useDevice || (!defaultLocation && (!locationFailed || locationRequest) && !lastPosition)) {
         position = await requestPosition();
         if (generation !== searchGeneration) return [];
         clearLocationPrompt();
-        if (clearZip && document.getElementById('zip')) document.getElementById('zip').value = '';
+        if (clearZip) {
+          selectedTown = null;
+          if (document.getElementById('zip')) document.getElementById('zip').value = '';
+        }
         locationLabel = 'Your approximate location';
       } else if (!defaultLocation && lastPosition) {
         position = lastPosition;
@@ -320,7 +451,7 @@
           const type = (typeof element.tags?.shop === 'string' ? element.tags.shop : 'shop').replace(/_/g, ' ');
           // Generic wholesale and department-store tags also cover clothing and industrial suppliers.
           if (['department store', 'wholesale'].includes(type) && !majorShop({ name, type })) return null;
-          return { name, type, lat: shopLat, lon: shopLon, distance: distanceMiles(lat, lon, shopLat, shopLon), website: safeWebsite(element.tags?.website || element.tags?.['contact:website']) };
+          return { name, type, lat: shopLat, lon: shopLon, distance: distanceMiles(lat, lon, shopLat, shopLon), website: safeWebsite(element.tags?.website || element.tags?.['contact:website']), openingHours: element.tags?.opening_hours, timezone: element.tags?.timezone };
         }).filter(Boolean).sort((a, b) => a.distance - b.distance || a.name.localeCompare(b.name)).slice(0, 100);
         // A mirror can return fewer entries than an earlier response; keep the most complete result.
         if (!haveResults || candidates.length >= shops.length) { shops = candidates; radiusUsed = radius; }
@@ -359,6 +490,71 @@
     });
     window.findNearbyShops({ preview: true, useDevice: true }).catch(() => {});
   }
+
+  const townApply = document.getElementById('town-apply');
+  const townOptions = document.getElementById('town-options');
+  const townConfirm = document.getElementById('town-confirm');
+  if (townApply && townOptions && townConfirm) {
+    townApply.addEventListener('click', async () => {
+      const query = String(document.getElementById('town')?.value || '').trim();
+      const feedback = document.getElementById('location-feedback');
+      if (query.length < 2 || query.length > 100) {
+        if (feedback) feedback.textContent = 'Enter a town or city name.';
+        return;
+      }
+      townApply.disabled = true;
+      townOptions.hidden = true;
+      townConfirm.hidden = true;
+      if (feedback) feedback.textContent = 'Looking for matching towns…';
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+      try {
+        const params = new URLSearchParams({format:'jsonv2', limit:'5', countrycodes:'us', q:query});
+        const response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {signal:controller.signal});
+        if (!response.ok) throw new Error('lookup failed');
+        const data = await response.json();
+        if (!Array.isArray(data)) throw new Error('lookup failed');
+        townCandidates = data.map(item => ({
+          label: typeof item.display_name === 'string' ? item.display_name.trim().slice(0, 200) : '',
+          position: {coords:{latitude:Number(item.lat),longitude:Number(item.lon)}}
+        })).filter(item => item.label && Number.isFinite(item.position.coords.latitude) && Number.isFinite(item.position.coords.longitude) && Math.abs(item.position.coords.latitude) <= 90 && Math.abs(item.position.coords.longitude) <= 180);
+        townOptions.replaceChildren();
+        townCandidates.forEach((item, index) => {
+          const option = document.createElement('option');
+          option.value = String(index);
+          option.textContent = item.label;
+          townOptions.append(option);
+        });
+        if (!townCandidates.length) {
+          if (feedback) feedback.textContent = 'No matching town found. Try a town and state.';
+        } else {
+          townOptions.hidden = false;
+          townConfirm.hidden = false;
+          if (feedback) feedback.textContent = 'Choose the correct location, then select Use town.';
+        }
+      } catch {
+        if (feedback) feedback.textContent = 'Town search is unavailable. Try again or enter a ZIP code.';
+      } finally { clearTimeout(timer); townApply.disabled = false; }
+    });
+    townConfirm.addEventListener('click', () => {
+      const candidate = townCandidates[Number(townOptions.value)];
+      if (!candidate) return;
+      selectedTown = candidate;
+      const input = document.getElementById('zip');
+      if (input) input.value = '';
+      clearLocationPrompt();
+      const feedback = document.getElementById('location-feedback');
+      if (feedback) feedback.textContent = `Selected: ${candidate.label}`;
+      window.findNearbyShops({preview:true}).catch(() => {});
+    });
+  }
+
+  const openToggle = document.getElementById('open-now-toggle');
+  if (openToggle) openToggle.addEventListener('click', () => {
+    openNowOnly = !openNowOnly;
+    openToggle.setAttribute('aria-pressed', String(openNowOnly));
+    refreshOpenFilter();
+  });
 
   const zipApply = document.getElementById('zip-apply');
   if (zipApply) zipApply.addEventListener('click', () => {

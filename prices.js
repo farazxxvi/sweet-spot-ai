@@ -65,8 +65,19 @@ function priceFromSnippet(result, item) {
   if (!validPrice(amount) || !matchingItem(around, item) || /\b(?:shipping|delivery|coupon|cashback|savings|off|per\s+(?:oz|lb|ounce|pound)|unit\s+price)\b|\/\s*(?:oz|lb|ounce|pound)\b|\bfrom\s*\$/i.test(around)) return null;
   return amount;
 }
-function empty(shop, item) { return {store:shop.name,productName:item,price:null,currency:null,sourceUrl:null,notes:'No direct price found.'}; }
-function listed(shop, name, price, url) { return {store:shop.name,productName:name.slice(0,200),price,currency:'USD',sourceUrl:url,notes:'Check the retailer for current price and availability.'}; }
+function onlineAvailability(offer) {
+  const details = Array.isArray(offer?.details_and_offers) ? offer.details_and_offers : [];
+  const phrases = details.filter(detail => typeof detail === 'string').map(detail => detail.trim().toLowerCase());
+  const available = phrases.includes('in stock online');
+  const unavailable = phrases.includes('out of stock online');
+  return available === unavailable ? 'unknown' : available ? 'in_stock' : 'out_of_stock';
+}
+function safeImage(value) {
+  const url = typeof value === 'string' && value.length <= 2000 ? urlOf(value) : null;
+  return url && /(?:^|\.)(?:gstatic\.com|googleusercontent\.com)$/i.test(url.hostname) ? url.href : null;
+}
+function empty(shop, item) { return {store:shop.name,productName:item,price:null,currency:null,sourceUrl:null,imageUrl:null,availability:{online:'unknown',local:'unknown'},notes:'No direct price found.'}; }
+function listed(shop, name, price, url, availability = 'unknown', image = null) { return {store:shop.name,productName:name.slice(0,200),price,currency:'USD',sourceUrl:url,imageUrl:safeImage(image),availability:{online:availability,local:'unknown'},notes:'Check the retailer for current price and availability.'}; }
 
 function sharedCache(ttlMs, now, valueTtl = () => ttlMs) {
   const entries = new Map();
@@ -143,43 +154,45 @@ export function createPriceFinder({request = fetch, now = Date.now, serpKey = ()
     if (!data || data.error || (data.product_results !== undefined && (typeof data.product_results !== 'object' || !data.product_results))) throw providerError(502);
     return data.product_results || {};
   }
-  return async ({item, stores}) => {
-    const serp = serpKey(), tavily = tavilyKey();
+  return async ({item, stores, availabilityOnly = false, bypassCache = false}) => {
+    // Tavily snippets do not provide reliable structured stock availability.
+    const serp = serpKey(), tavily = availabilityOnly ? '' : tavilyKey();
     if (!serp && !tavily) throw Object.assign(new Error('Price service is not configured.'),{status:503});
     const cacheKey = normalize(item);
     let shopping = [], web = [], serpError, tavilyError, serpOK = false, tavilyOK = false;
     if (serp) {
-      try { shopping = await getSerp(cacheKey,()=>serpSearch(item,serp)); serpOK = true; }
+      try { shopping = await (bypassCache ? serpSearch(item,serp) : getSerp(cacheKey,()=>serpSearch(item,serp))); serpOK = true; }
       catch (error) { serpError = error; }
     }
     const matches = stores.map(shop => {
       const candidates = shopping.flatMap(result => {
         if (result.multiple_sources || !sameSeller(result.source,shop) || !matchingItem(result.title,item)) return [];
         const price = explicitPrice(result), url = directUrl(result.link,shop) || directUrl(result.product_link,shop);
-        return price && url ? [listed(shop,result.title,price,url)] : [];
+        return price && url ? [listed(shop,result.title,price,url,onlineAvailability(result),result.thumbnail)] : [];
       });
       return candidates.sort((a,b)=>a.price-b.price)[0] || null;
     });
     // Google Shopping frequently links to a Google product page instead of a
     // retailer. Fetch one matching product's offers, not one request per shop.
-    if (serpOK && matches.some(value=>!value)) {
+    if (serpOK && (availabilityOnly || matches.some(value=>!value))) {
       // Only spend the shared product-detail request on a seller that is
       // actually in this batch. Otherwise an unrelated first result could
       // occupy the cache and prevent a later nearby seller from being checked.
-      const nearbySource = result => stores.some((shop,index)=>!matches[index] && sameSeller(result.source,shop));
+      const nearbySource = result => stores.some((shop,index)=>(availabilityOnly || !matches[index]) && sameSeller(result.source,shop));
       const candidates = shopping.filter(result => nearbySource(result) && matchingItem(result.title,item) && (
         (typeof result.product_id === 'string' && /^\d{1,32}$/.test(result.product_id)) ||
         validPageToken(result.immersive_product_page_token)
       ));
       candidates.sort((a,b)=>Number(Boolean(b.multiple_sources))-Number(Boolean(a.multiple_sources)));
-      const priorProduct = getProduct.peek(cacheKey);
+      const priorProduct = bypassCache ? undefined : getProduct.peek(cacheKey);
       if (priorProduct || candidates.length) {
         // Reuse an existing lookup even if this batch has no matching shopping
         // source. Cache errors briefly to avoid repeated immediate quota calls.
-        const product = await (priorProduct || getProduct(cacheKey,async()=>{
+        const loadProduct = async()=>{
           try { return {data:await productSearch(candidates[0],serp)}; }
           catch (error) { return {error}; }
-        }));
+        };
+        const product = await (priorProduct || (bypassCache ? loadProduct() : getProduct(cacheKey,loadProduct)));
         if (product.error) serpError = product.error;
         const data = product.data;
         if (data && matchingItem(data.title,item) && Array.isArray(data.stores)) {
@@ -187,7 +200,7 @@ export function createPriceFinder({request = fetch, now = Date.now, serpKey = ()
             const offers = data.stores.flatMap(offer=>{
               if (!sameSeller(offer.name,shop) || (offer.title && !matchingItem(offer.title,item))) return [];
               const price = explicitPrice(offer), url = directUrl(offer.link,shop);
-              return price && url ? [listed(shop,offer.title || data.title,price,url)] : [];
+              return price && url ? [listed(shop,offer.title || data.title,price,url,onlineAvailability(offer),offer.thumbnail || (Array.isArray(data.thumbnails) ? data.thumbnails[0] : null))] : [];
             });
             if (matches[index]) offers.push(matches[index]);
             matches[index] = offers.sort((a,b)=>a.price-b.price)[0] || null;
@@ -206,6 +219,7 @@ export function createPriceFinder({request = fetch, now = Date.now, serpKey = ()
       }
       catch (error) { tavilyError = error; }
     }
+    if (availabilityOnly && serpError && !matches.some(value=>value?.availability?.online && value.availability.online !== 'unknown')) throw serpError;
     if ((!serpOK || ((serpError || tavilyError) && !matches.some(Boolean))) && !tavilyOK) throw tavilyError || serpError || Object.assign(new Error('No provider available.'),{status:503});
     return stores.map((shop,index) => {
       if (matches[index]) return matches[index];

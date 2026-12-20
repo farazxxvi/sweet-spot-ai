@@ -86,6 +86,55 @@ test('allows retailer links wrapped in Google URL redirects and ignores Google S
   const result=await find({...input,stores:[shop('Walmart')]});assert.equal(result[0].sourceUrl,target);
 });
 
+test('reports only explicit online stock evidence for a matched retailer offer',async()=>{
+  for (const [details,expected] of [
+    [['In stock online'],'in_stock'], [['Out of stock online'],'out_of_stock'],
+    [['In stock'],'unknown'], [['In stock nearby'],'unknown'],
+    [['In stock online','Out of stock online'],'unknown'], [[], 'unknown']
+  ]) {
+    const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async url=>{
+      if(new URL(url).searchParams.get('engine')==='google_shopping') return response({shopping_results:[{title:'Oreo cookies',source:'Walmart',product_id:'123'}]});
+      return response({product_results:{title:'Oreo cookies',stores:[{name:'Walmart',price:'$4.00',extracted_price:4,link:walmart.link,details_and_offers:details}]}});
+    }});
+    const result=(await find({...input,stores:[shop('Walmart')]}))[0];
+    assert.deepEqual(result.availability,{online:expected,local:'unknown'});
+  }
+});
+
+test('returns only safe Google-hosted HTTPS thumbnails for matching product offers',async()=>{
+  const good='https://encrypted-tbn0.gstatic.com/shopping?q=example';
+  for (const [thumbnail,expected] of [[good,good],['http://encrypted-tbn0.gstatic.com/shopping',null],['https://gstatic.com.evil.test/a',null],['https://localhost/a',null],['javascript:alert(1)',null]]) {
+    const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async url=>{
+      if(new URL(url).searchParams.get('engine')==='google_shopping') return response({shopping_results:[{title:'Oreo cookies',source:'Walmart',product_id:'123'}]});
+      return response({product_results:{title:'Oreo cookies',thumbnails:[thumbnail],stores:[{name:'Walmart',price:'$4.00',extracted_price:4,link:walmart.link}]}});
+    }});
+    assert.equal((await find({...input,stores:[shop('Walmart')]}))[0].imageUrl,expected);
+  }
+});
+
+test('an explicit stock check re-queries Serp and requests details even when a price is already known',async()=>{
+  let shoppingCalls=0,productCalls=0,tavilyCalls=0;
+  const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=> 'y',request:async url=>{
+    if(!String(url).includes('serpapi.com')) {tavilyCalls++;return response({results:[]});}
+    if(new URL(url).searchParams.get('engine')==='google_shopping') {shoppingCalls++;return response({shopping_results:[{...walmart,product_id:'123'}]});}
+    productCalls++;
+    return response({product_results:{title:'Oreo cookies',stores:[{name:'Walmart',price:'$4.00',extracted_price:4,link:walmart.link,details_and_offers:['In stock online']}]}});
+  }});
+  const batch={...input,stores:[shop('Walmart')]};
+  assert.equal((await find(batch))[0].availability.online,'unknown');
+  const checked=(await find({...batch,availabilityOnly:true,bypassCache:true}))[0];
+  assert.deepEqual(checked.availability,{online:'in_stock',local:'unknown'});
+  assert.equal(shoppingCalls,2);assert.equal(productCalls,1);assert.equal(tavilyCalls,0);
+});
+
+test('explicit stock checks report provider failure when no stock status is available',async()=>{
+  const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async url=>{
+    if(new URL(url).searchParams.get('engine')==='google_shopping') return response({shopping_results:[{...walmart,product_id:'123'}]});
+    return response({},429);
+  }});
+  await assert.rejects(find({...input,stores:[shop('Walmart')],availabilityOnly:true,bypassCache:true}),error=>error.status===429);
+});
+
 test('coalesces simultaneous searches for the same dessert',async()=>{
   let calls=0;
   const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async()=>{calls++;await new Promise(resolve=>setTimeout(resolve,5));return response({shopping_results:[walmart]});}});
