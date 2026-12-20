@@ -49,6 +49,7 @@ function matchingItem(title, item) {
   return requested.length > 0 && requested.every(word => variants(word).some(form => titleWords.includes(form)));
 }
 function validPrice(value) { return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 10000; }
+function validPageToken(value) { return typeof value === 'string' && /^[A-Za-z0-9_+=\/-]{1,4096}$/.test(value); }
 function explicitPrice(result) {
   const shown = typeof result.price === 'string' && /^(?:US\s*)?\$\s*\d{1,4}(?:\.\d{2})?$/.test(result.price.trim());
   const amount = shown ? Number(result.price.replace(/[^\d.]/g,'')) : null;
@@ -111,8 +112,9 @@ export function createPriceFinder({request = fetch, now = Date.now, serpKey = ()
   }
   async function productSearch(candidate, key) {
     const params = new URLSearchParams({engine:'google_product',gl:'us',hl:'en',api_key:key});
-    if (typeof candidate.product_id === 'string' && /^\d{1,32}$/.test(candidate.product_id)) params.set('product_id',candidate.product_id);
-    else params.set('page_token',candidate.immersive_product_page_token);
+    // The token selects the exact offer and variant returned by Shopping.
+    if (validPageToken(candidate.immersive_product_page_token)) params.set('page_token',candidate.immersive_product_page_token);
+    else params.set('product_id',candidate.product_id);
     const response = await request(`https://serpapi.com/search.json?${params}`,{signal:AbortSignal.timeout(30000)});
     if (!response.ok) throw providerError(response.status,response.headers?.get?.('retry-after'));
     const data = await response.json();
@@ -142,7 +144,7 @@ export function createPriceFinder({request = fetch, now = Date.now, serpKey = ()
     if (serpOK && matches.some(value=>!value)) {
       const candidates = shopping.filter(result => matchingItem(result.title,item) && (
         (typeof result.product_id === 'string' && /^\d{1,32}$/.test(result.product_id)) ||
-        (typeof result.immersive_product_page_token === 'string' && /^[A-Za-z0-9_+=\/-]{1,4096}$/.test(result.immersive_product_page_token))
+        validPageToken(result.immersive_product_page_token)
       ));
       // Prefer an offer already associated with a shop in this batch. A broad
       // multi-seller product from an unrelated retailer may not include any
@@ -175,7 +177,7 @@ export function createPriceFinder({request = fetch, now = Date.now, serpKey = ()
       try { web = await getTavily(cacheKey,()=>tavilySearch(item,tavily)); tavilyOK = true; }
       catch (error) { tavilyError = error; }
     }
-    if ((!serpOK || (serpError && !matches.some(Boolean))) && !tavilyOK) throw tavilyError || serpError || Object.assign(new Error('No provider available.'),{status:503});
+    if ((!serpOK || (serpError?.status === 429 && !matches.some(Boolean))) && !tavilyOK) throw tavilyError || serpError || Object.assign(new Error('No provider available.'),{status:503});
     return stores.map((shop,index) => {
       if (matches[index]) return matches[index];
       const candidates = web.flatMap(result=>{

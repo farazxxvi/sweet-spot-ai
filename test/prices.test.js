@@ -117,3 +117,23 @@ test('matches singular and plural food names without accepting unrelated product
   ]})});
   assert.equal((await find({...input,stores:[shop('Walmart')]}))[0].price,4);
 });
+
+test('prefers a shopping page token over a product id for the exact offer',async()=>{
+  const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async url=>{
+    const params=new URL(url).searchParams;
+    if(params.get('engine')==='google_shopping') return response({shopping_results:[{title:'Oreo cookies',source:'CVS Pharmacy',product_id:'123',immersive_product_page_token:'exact_offer_abc='}]});
+    assert.equal(params.get('page_token'),'exact_offer_abc=');assert.equal(params.has('product_id'),false);
+    return response({product_results:{title:'Oreo cookies',stores:[{name:'CVS Pharmacy',title:'Oreo cookies',price:'$5.25',extracted_price:5.25,link:cvs.url}]}});
+  }});
+  assert.equal((await find(input))[1].price,5.25);
+});
+
+test('keeps successful shopping prices if product details are unavailable',async()=>{
+  const find=createPriceFinder({serpKey:()=> 'x',tavilyKey:()=>'',request:async url=>{
+    if(new URL(url).searchParams.get('engine')==='google_shopping') return response({shopping_results:[walmart,{title:'Oreo cookies',source:'CVS Pharmacy',product_id:'123'}]});
+    return response({error:'Search failed'},500);
+  }});
+  const rows=await find(input);
+  assert.equal(rows[0].price,4);assert.equal(rows[1].price,null);
+  assert.equal((await find({...input,stores:[shop('CVS Pharmacy')]}))[0].price,null);
+});
