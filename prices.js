@@ -123,9 +123,11 @@ function validPrice(value) { return typeof value === 'number' && Number.isFinite
 function validPageToken(value) { return typeof value === 'string' && /^[A-Za-z0-9_+=\/-]{1,4096}$/.test(value); }
 
 function explicitPrice(result) {
-  const shown = typeof result.price === 'string' && /^(?:US\s*)?\$\s*\d{1,4}(?:\.\d{2})?$/.test(result.price.trim());
-  const amount = shown ? Number(result.price.replace(/[^\d.]/g, '')) : null;
-  return validPrice(result.extracted_price) && amount === result.extracted_price ? amount : null;
+  if (validPrice(result.extracted_price)) return result.extracted_price;
+  const raw = typeof result.price === 'string' ? result.price.trim() : '';
+  const match = raw.match(/^(?:from\s*)?(?:US\s*)?\$\s*(\d{1,4}(?:\.\d{2})?)\+?$/i);
+  const amount = match ? Number(match[1]) : null;
+  return validPrice(amount) ? amount : null;
 }
 
 function priceFromSnippet(result, item) {
@@ -379,13 +381,23 @@ export function createPriceFinder({
     }
 
     // 1) Collect ALL matching direct offers from Shopping results per store.
+    const googleShoppingUrl = (value) => {
+      const url = urlOf(value);
+      if (!url) return null;
+      const host = url.hostname.toLowerCase();
+      if ((host === 'www.google.com' || host === 'google.com' || host === 'shopping.google.com') &&
+          (url.pathname.startsWith('/shopping/') || (url.pathname === '/search' && url.searchParams.get('tbm') === 'shop'))) {
+        return url.href;
+      }
+      return null;
+    };
     const addShoppingMatches = (results, targetIndexes) => {
       for (const index of targetIndexes) {
         const shop = stores[index];
         for (const result of results) {
           if (!sameSeller(result.source, shop) || !matchingItem(result.title, item)) continue;
           const price = explicitPrice(result);
-          const url = directUrl(result.link, shop) || directUrl(result.product_link, shop);
+          const url = directUrl(result.link, shop) || directUrl(result.product_link, shop) || googleShoppingUrl(result.product_link) || googleShoppingUrl(result.link);
           if (price && url) {
             offersByStore[index].push(listed(shop, result.title, price, url, onlineAvailability(result), result.thumbnail));
           }
