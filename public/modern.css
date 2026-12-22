@@ -44,7 +44,7 @@ html[data-color-scheme=dark] body{background:#261d2c;color:#f6e5f2}
 html[data-color-scheme=dark] .site-header,html[data-color-scheme=dark][data-theme=modern] .site-header,html[data-color-scheme=dark] footer,html[data-color-scheme=dark][data-theme=modern] footer{background:#302235;color:#f6e5f2;border-color:#614a60}
 html[data-color-scheme=dark] .hero,html[data-color-scheme=dark][data-theme=modern] .hero{background:radial-gradient(ellipse at 50% 0,#4a3049,#261d2c 75%)}
 html[data-color-scheme=dark] .nutrition-section,html[data-color-scheme=dark][data-theme=modern] .nutrition-section{background:#38283a}
-html[data-color-scheme=dark] .search-form,html[data-color-scheme=dark] .nearby-content,html[data-color-scheme=dark] .nutrition-panel,html[data-color-scheme=dark] .recent-item,html[data-color-scheme=dark] .result-card,html[data-color-scheme=dark] .town-controls input,html[data-color-scheme=dark] .town-controls select{background:#392d3d;color:#f6e5f2;border-color:#6b516a}
+html[data-color-scheme=dark] .search-form,html[data-color-scheme=dark] .nearby-content,html[data-color-scheme=dark] .nutrition-panel,html[data-color-scheme=dark] .recent-item,html[data-color-scheme=dark] .result-card,html[data-color-scheme=dark] .town-controls input,html[data-color-scheme=dark] .town-controls select,html[data-color-scheme=dark] .nutrition-form input{background:#392d3d;color:#f6e5f2;border-color:#6b516a}
 html[data-color-scheme=dark] :is(.brand,.footer-brand,h1,h2,h3,h4,.hero-copy,.search-note,.nearby-privacy,.nearby-status,.nearby-card p,.nearby-card .nearby-price,.nutrition-intro p,.presentation-copy p,.result-notes,.empty,.search-form input,.nutrition-form input),html[data-color-scheme=dark][data-theme=modern] :is(.brand,.footer-brand,h1,h2,h3,h4,.hero-copy,.search-note,.nearby-privacy,.nearby-status,.nearby-card p,.nearby-card .nearby-price,.nutrition-intro p,.presentation-copy p){color:#f3e2ef}
 html[data-color-scheme=dark] :is(.theme-toggle,.dark-toggle,.nearby-locate,.town-controls button,.open-now-toggle),html[data-color-scheme=dark][data-theme=modern] :is(.theme-toggle,.nearby-locate){background:#4d3850;color:#fff;border-color:#8c6989}
 html[data-color-scheme=dark] .open-now-toggle[aria-pressed=true]{background:#b9659a;color:#fff}
@@ -67,5 +67,13 @@ html[data-color-scheme=dark] .slideshow:fullscreen{background:#261d2c}
 #town-options{flex:1 1 230px;max-width:100%;min-width:0;padding:9px;border:1px solid #dec9dc;border-radius:8px;background:#fff;color:#53314f;font:inherit}
 #town-apply,#town-confirm,#zip-apply{min-height:40px;padding:8px;color:#91537d;font-weight:700}
 html[data-color-scheme=dark] #town-options{background:#392d3d;color:#f6e5f2;border-color:#6b516a}
+html[data-color-scheme=dark] .search-form #zip-field{border-top-color:#614a60}
 html[data-color-scheme=dark] :is(#town-apply,#town-confirm,#zip-apply){color:#f4b6dc}
 @media(max-width:540px){.search-form #zip-field{width:100%;padding:6px 8px}.search-form #zip-field #town{flex:1 1 150px}.search-form #zip-field #town-options{flex-basis:100%}}
+
+/* Crisp inline SVG sizing and theme contrast for icons. */
+.search-symbol,.slideshow-fullscreen span{display:inline-flex;align-items:center;justify-content:center;line-height:0}
+.search-symbol svg,.results-icon svg,.list-placeholder>span svg,.slideshow-fullscreen svg{display:block;flex:none}
+.slideshow-fullscreen svg[hidden]{display:none}
+html[data-color-scheme=dark] .search-symbol{color:#f4b6dc}
+html[data-color-scheme=dark] :is(.results-icon,.list-placeholder>span){background:#4d3850;color:#f4b6dc}

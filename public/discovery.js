@@ -100,7 +100,7 @@
   document.addEventListener('click',event => { if (!suggestions.contains(event.target) && event.target !== input) { suggestions.hidden=true; input.setAttribute('aria-expanded','false'); } });
   const quick = node('div','discovery-quick');
   const surprise=button('Surprise me','discovery-quick-button');
-  surprise.addEventListener('click',() => { const choices=sweets.filter(s => s.name !== input.value); const sweet=choices[Math.floor(Math.random()*choices.length)]; pick(sweet.name); surpriseStatus.textContent=`Try ${sweet.name}. Press Find to look nearby.`; });
+  surprise.addEventListener('click',() => { const choices=sweets.filter(s => s.name !== input.value); const sweet=choices[Math.floor(Math.random()*choices.length)]; pick(sweet.name); surpriseStatus.textContent=`Try ${sweet.name}. Press Find nearby prices to look nearby.`; });
   const favoriteCurrent=button('♡ Save this sweet','discovery-quick-button');
   favoriteCurrent.addEventListener('click',() => {
     const name=input.value.trim();
@@ -149,7 +149,7 @@
     });
   }
   const craving=node('div','discovery-panel discovery-craving');
-  craving.innerHTML='<h3>What are you craving?</h3><p class="discovery-muted">Describe a flavor or texture for an AI suggestion from our candy list.</p><form class="discovery-craving-form"><label class="visually-hidden" for="discovery-craving-input">Describe what you are craving</label><input id="discovery-craving-input" maxlength="160" required placeholder="e.g. something sour and fruity"><button type="submit">Suggest a sweet</button></form>';
+  craving.innerHTML='<h3>What are you craving?</h3><p class="discovery-muted">Describe a flavor or texture for an AI suggestion from our sweet catalog (cookies, chocolate, and candy).</p><form class="discovery-craving-form"><label class="visually-hidden" for="discovery-craving-input">Describe what you are craving</label><input id="discovery-craving-input" maxlength="160" required placeholder="e.g. something sour and fruity"><button type="submit">Suggest a sweet</button></form>';
   const cravingForm=craving.querySelector('form'); const cravingInput=craving.querySelector('input');
   const cravingResult=node('div','discovery-craving-result'); cravingResult.setAttribute('role','status'); craving.append(cravingResult);
   cravingForm.addEventListener('submit',async event => {
