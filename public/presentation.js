@@ -1,6 +1,6 @@
 (() => {
   const slides = [
-    'SweetSpot: Life’s too short for boring sweets.',
+    'Sweet Spot: Life’s too short for boring sweets.',
     'The concept: pick the candy and find a price and location.',
     'How it works: choose, compare, and see results on a map.',
     'Technology behind the project: the website, price and location search, OpenStreetMap, and GitHub.',
@@ -48,6 +48,10 @@
       fullscreen.setAttribute('aria-label', label);
       fullscreen.setAttribute('title', label);
       fullscreen.setAttribute('aria-pressed', String(active));
+      const enterIcon = fullscreen.querySelector('.fullscreen-icon-enter');
+      const exitIcon = fullscreen.querySelector('.fullscreen-icon-exit');
+      if (enterIcon) enterIcon.hidden = active;
+      if (exitIcon) exitIcon.hidden = !active;
     });
   }
 
