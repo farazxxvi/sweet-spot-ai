@@ -342,8 +342,12 @@
     const entry = shopCards[index];
     if (!slot || !entry) return;
     const hasPrice = result.hasPrice === true;
-    const changed = hasPrice !== entry.hasPrice || (hasPrice && entry.price !== result.price);
-    entry.price = hasPrice && Number.isFinite(result.price) ? result.price : null;
+    const items = Array.isArray(result.items) ? result.items : [];
+    const effectivePrice = hasPrice && Number.isFinite(result.minPrice)
+      ? result.minPrice
+      : (hasPrice && Number.isFinite(result.price) ? result.price : null);
+    const changed = hasPrice !== entry.hasPrice || (hasPrice && entry.price !== effectivePrice);
+    entry.price = effectivePrice;
     if (hasPrice !== entry.hasPrice) {
       entry.hasPrice = hasPrice;
       if (markers && entry.marker) { markers.removeLayer(entry.marker); entry.marker = null; }
@@ -356,12 +360,13 @@
     if (changed) reorderShops();
     slot.replaceChildren();
     const message = document.createElement('span');
+    message.className = 'ss-price-summary';
     message.textContent = typeof result.text === 'string' ? result.text : 'Price unavailable.';
     slot.append(message);
     const url = safeWebsite(result.sourceUrl);
-    if (url) slot.append(document.createTextNode(' '), externalLink('View price source ↗', url));
+    if (url && items.length <= 1) slot.append(document.createTextNode(' '), externalLink('View price source ↗', url));
     if (hasPrice) {
-      const imageUrl = safeProductImage(result.imageUrl);
+      const imageUrl = safeProductImage(result.imageUrl || items[0]?.imageUrl);
       if (imageUrl) {
         const image = document.createElement('img');
         image.src = imageUrl;
@@ -377,6 +382,72 @@
       const online = result.availability?.online;
       stock.textContent = online === 'in_stock' ? 'Online: in stock · Local stock unknown' : online === 'out_of_stock' ? 'Online: out of stock · Local stock unknown' : 'Online availability and local stock unknown';
       slot.append(stock);
+      if (items.length > 1) {
+        const panelId = `ss-options-${index}-${Math.random().toString(36).slice(2, 7)}`;
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'ss-options-toggle';
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.setAttribute('aria-controls', panelId);
+        toggle.textContent = `View all ${items.length} options`;
+        const panel = document.createElement('div');
+        panel.id = panelId;
+        panel.className = 'ss-options-panel';
+        panel.hidden = true;
+        const list = document.createElement('ul');
+        list.className = 'ss-options-list';
+        for (const option of items) {
+          const row = document.createElement('li');
+          row.className = 'ss-option-row';
+          const thumbUrl = safeProductImage(option?.imageUrl);
+          if (thumbUrl) {
+            const thumb = document.createElement('img');
+            thumb.src = thumbUrl;
+            thumb.alt = option.productName || 'Product';
+            thumb.loading = 'lazy';
+            thumb.referrerPolicy = 'no-referrer';
+            thumb.className = 'ss-option-thumb';
+            thumb.addEventListener('error', () => thumb.remove());
+            row.append(thumb);
+          }
+          const meta = document.createElement('div');
+          meta.className = 'ss-option-meta';
+          const name = document.createElement('span');
+          name.className = 'ss-option-name';
+          name.textContent = option.productName || 'Item';
+          meta.append(name);
+          const optStock = option?.availability?.online;
+          if (optStock === 'in_stock' || optStock === 'out_of_stock') {
+            const badge = document.createElement('span');
+            badge.className = 'ss-option-stock';
+            badge.textContent = optStock === 'in_stock' ? 'In stock online' : 'Out of stock online';
+            meta.append(badge);
+          }
+          row.append(meta);
+          const right = document.createElement('div');
+          right.className = 'ss-option-right';
+          const optPrice = document.createElement('span');
+          optPrice.className = 'ss-option-price';
+          optPrice.textContent = Number.isFinite(option?.price) ? `$${Number(option.price).toFixed(2)}` : '';
+          right.append(optPrice);
+          const optUrl = safeWebsite(option?.sourceUrl);
+          if (optUrl) {
+            const link = externalLink('View ↗', optUrl);
+            link.className = 'ss-option-link';
+            right.append(link);
+          }
+          row.append(right);
+          list.append(row);
+        }
+        panel.append(list);
+        toggle.addEventListener('click', () => {
+          const expanded = toggle.getAttribute('aria-expanded') === 'true';
+          toggle.setAttribute('aria-expanded', String(!expanded));
+          toggle.textContent = expanded ? `View all ${items.length} options` : `Hide ${items.length} options`;
+          panel.hidden = expanded;
+        });
+        slot.append(toggle, panel);
+      }
     }
     addRestockControl(entry, result.item);
   };
