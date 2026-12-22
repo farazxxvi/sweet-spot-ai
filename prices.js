@@ -63,7 +63,13 @@ function sameSeller(source, shop) {
   if (!sourceName || !shopName) return false;
   if (sourceName === shopName) return true;
   const match = retailers.find(([names]) => names.includes(shopName));
-  return Boolean(match && (match[0].includes(sourceName) || sourceName === normalize(match[1])));
+  if (match) {
+    const hostNorm = normalize(match[1]).replace(/\s+com$/, '');
+    if (match[0].includes(sourceName) || sourceName === normalize(match[1])) return true;
+    if (match[0].some(n => sourceName === n || sourceName.startsWith(`${n} `) || sourceName.endsWith(` ${n}`) || (n.length >= 4 && sourceName.includes(n)))) return true;
+    if (hostNorm.length >= 4 && sourceName.includes(hostNorm)) return true;
+  }
+  return shopName.length >= 4 && (sourceName.startsWith(`${shopName} `) || sourceName.endsWith(` ${shopName}`));
 }
 
 export function wordVariants(word) {
@@ -310,8 +316,7 @@ export function createPriceFinder({
   const getTavily = sharedCache(SERP_CACHE_TTL_MS, now, providerResultTtl);
 
   async function serpSearch(item, zip, key) {
-    const params = new URLSearchParams({ engine: 'google_shopping', q: item, gl: 'us', hl: 'en', api_key: key });
-    if (zip && /^\d{5}$/.test(String(zip).trim())) params.set('location', String(zip).trim());
+    const params = new URLSearchParams({ engine: 'google_shopping', q: item, gl: 'us', hl: 'en', num: '100', api_key: key });
     // The provider requires the key as a query parameter. Never log the URL.
     const response = await request(`https://serpapi.com/search.json?${params}`, { signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw providerError(response.status, response.headers?.get?.('retry-after'));
@@ -374,16 +379,40 @@ export function createPriceFinder({
     }
 
     // 1) Collect ALL matching direct offers from Shopping results per store.
-    stores.forEach((shop, index) => {
-      for (const result of shopping) {
-        if (result.multiple_sources || !sameSeller(result.source, shop) || !matchingItem(result.title, item)) continue;
-        const price = explicitPrice(result);
-        const url = directUrl(result.link, shop) || directUrl(result.product_link, shop);
-        if (price && url) {
-          offersByStore[index].push(listed(shop, result.title, price, url, onlineAvailability(result), result.thumbnail));
+    const addShoppingMatches = (results, targetIndexes) => {
+      for (const index of targetIndexes) {
+        const shop = stores[index];
+        for (const result of results) {
+          if (!sameSeller(result.source, shop) || !matchingItem(result.title, item)) continue;
+          const price = explicitPrice(result);
+          const url = directUrl(result.link, shop) || directUrl(result.product_link, shop);
+          if (price && url) {
+            offersByStore[index].push(listed(shop, result.title, price, url, onlineAvailability(result), result.thumbnail));
+          }
         }
       }
-    });
+    };
+    addShoppingMatches(shopping, stores.map((_, i) => i));
+
+    // 1b) If a major chain in this batch has <2 direct hits, do one cached retailer-scoped query (num=100).
+    if (serpOK && serp) {
+      const missingByChain = new Map();
+      stores.forEach((shop, index) => {
+        if (offersByStore[index].length >= 2) return;
+        const chainKey = normalize(shop.name);
+        if (!retailers.some(([names]) => names.includes(chainKey))) return;
+        if (!missingByChain.has(chainKey)) missingByChain.set(chainKey, { name: shop.name, indexes: [] });
+        missingByChain.get(chainKey).indexes.push(index);
+      });
+      await Promise.allSettled([...missingByChain.entries()].slice(0, 4).map(async ([chainKey, group]) => {
+        const scopedQuery = `${item} ${group.name}`;
+        const scopedKey = `${itemKey}|chain:${chainKey}`;
+        try {
+          const scopedResults = await (bypassCache ? serpSearch(scopedQuery, '', serp) : getSerp(scopedKey, () => serpSearch(scopedQuery, '', serp)));
+          addShoppingMatches(scopedResults, group.indexes);
+        } catch {}
+      }));
+    }
 
     // 2) Multi-SKU bottleneck fix: fetch top 3-5 DISTINCT matching Shopping products
     //    (excluding seasonal/holiday terms unless requested), and merge ALL offers
