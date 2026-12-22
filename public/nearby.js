@@ -4,7 +4,7 @@
   const status = document.getElementById('nearby-status');
   const content = document.getElementById('nearby-content');
   const mapElement = document.getElementById('nearby-map');
-  const list = document.getElementById('nearby-list');
+  const list = document.getElementById('nearby-list'); const initialListNodes = Array.from(list.childNodes, node => node.cloneNode(true)); function restorePlaceholder() { list.replaceChildren(...initialListNodes.map(node => node.cloneNode(true))); }
   let map;
   let markers;
   let priceSlots = [];
@@ -469,14 +469,14 @@
       if (generation !== searchGeneration) return [];
       let message;
       if (error?.message === 'invalid-zip') message = 'Please enter a valid US ZIP code.';
-      else if (error?.message === 'location-unsupported') message = 'Your browser cannot provide a location. Enter a ZIP code instead.';
-      else if (error?.code === 1) message = 'Location access was declined. Enter a ZIP code to find nearby shops.';
-      else if (error?.code === 2 || error?.code === 3 || error?.message === 'invalid-location' || error?.message === 'location-required') message = 'Your location is unavailable. Enter a ZIP code to find nearby shops.';
+      else if (error?.message === 'location-unsupported') message = 'Your browser cannot provide a location. Enter a ZIP code or town instead.';
+      else if (error?.code === 1) message = 'Location access was declined. Enter a ZIP code or town to find nearby shops.';
+      else if (error?.code === 2 || error?.code === 3 || error?.message === 'invalid-location' || error?.message === 'location-required') message = 'Your location is unavailable. Enter a ZIP code or town to find nearby shops.';
       else if (error?.message === 'rate-limit') message = 'The shop search service is busy. Please wait a little and try again.';
       else message = 'We couldn’t load nearby shops. Check your connection and try again.';
       status.textContent = message;
-      if (locationFailed && !String(document.getElementById('zip')?.value || '').trim()) promptForZip(message);
-      throw new Error(message);
+      if (locationFailed && !String(document.getElementById('zip')?.value || '').trim()) promptForZip('');
+      if (locationFailed || !list.children.length) restorePlaceholder(); throw new Error(message);
     }
   };
 
@@ -530,7 +530,7 @@
         } else {
           townOptions.hidden = false;
           townConfirm.hidden = false;
-          if (feedback) feedback.textContent = 'Choose the correct location, then select Use town.';
+          if (feedback) feedback.textContent = 'Choose the correct location, then select Use selected town.';
         }
       } catch {
         if (feedback) feedback.textContent = 'Town search is unavailable. Try again or enter a ZIP code.';
@@ -561,7 +561,6 @@
     const zip = String(document.getElementById('zip')?.value || '').trim();
     if (!/^\d{5}$/.test(zip)) {
       promptForZip('Enter a valid 5-digit US ZIP code.');
-      status.textContent = 'Enter a valid 5-digit US ZIP code.';
       document.getElementById('zip')?.focus();
       return;
     }
