@@ -26,10 +26,23 @@ function renderHistory() {
 }
 clearButton.addEventListener('click', () => { removeStorage(HISTORY_KEY); renderHistory(); });
 function showStatus(message, isError = false) { status.textContent = message; status.className = `status${isError ? ' error' : ''}`; status.hidden = !message; }
+/* sweet-spot-v2-display-price */
 function displayPrice(data) {
-  if (typeof data.price !== 'number' || !Number.isFinite(data.price) || data.price <= 0) return 'Price unavailable.';
-  const value = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(data.price);
-  return `${value}${data.productName ? ` · ${data.productName}` : ''}`;
+  if (!data || typeof data.price !== 'number' || !Number.isFinite(data.price)) {
+    return 'No direct price found';
+  }
+  const min = typeof data.minPrice === 'number' && Number.isFinite(data.minPrice) ? data.minPrice : data.price;
+  const max = typeof data.maxPrice === 'number' && Number.isFinite(data.maxPrice) ? data.maxPrice : data.price;
+  const count = Array.isArray(data.items) && data.items.length
+    ? data.items.length
+    : (typeof data.optionCount === 'number' ? data.optionCount : 1);
+  if (count > 1 && max > min) {
+    return `$${min.toFixed(2)} – $${max.toFixed(2)} · ${count} options`;
+  }
+  if (count > 1) {
+    return `$${min.toFixed(2)} · ${count} options`;
+  }
+  return `$${data.price.toFixed(2)} · ${data.productName || 'Item'}`;
 }
 function renderSummary(found, missing, errors, total, skipped = 0) {
   resultBox.replaceChildren();

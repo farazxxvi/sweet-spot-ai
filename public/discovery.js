@@ -114,7 +114,7 @@
   section.innerHTML='<div class="discovery-heading"><span class="section-kicker">FIND YOUR NEXT FAVORITE</span><h2 id="discovery-title">A little sweet inspiration<span class="accent">.</span></h2><p>Explore popular picks, save your favorites, or tell us what you’re craving.</p></div>';
   const grid=node('div','discovery-grid');
   const popular=node('div','discovery-panel');
-  popular.innerHTML='<h3>Trending Sweets 🔥</h3><p class="discovery-muted">A hand-picked selection, not a live trends chart. Photos from <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener noreferrer">Open Food Facts</a>.</p>';
+  popular.innerHTML='<h3>Trending Sweets </h3><p class="discovery-muted">A hand-picked selection, not a live trends chart. Photos from <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener noreferrer">Open Food Facts</a>.</p>';
   const popularList=node('div','discovery-popular'); popular.append(popularList);
   const credits=node('details','discovery-credit');
   const creditHeading=node('summary','','Photo credits'); credits.append(creditHeading);
@@ -196,3 +196,5 @@
   if (nearby) { new MutationObserver(updateShopButtons).observe(nearby,{childList:true,subtree:true}); updateShopButtons(); }
   renderPopular(); renderFavorites();
 })();
+
+/* sweet-spot-v2-off-image */
