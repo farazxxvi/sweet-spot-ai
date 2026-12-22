@@ -109,7 +109,7 @@ form.addEventListener('submit', async event => {
           const data = response.results[i] || {};
           const hasPrice = typeof data.price === 'number' && Number.isFinite(data.price) && data.price > 0 && typeof data.sourceUrl === 'string';
           if (hasPrice) found += group.indexes.length; else missing += group.indexes.length;
-          for (const index of group.indexes) window.updateNearbyPrice(index, { text: displayPrice(data), sourceUrl: hasPrice ? data.sourceUrl : null, hasPrice, price: data.price, imageUrl: data.imageUrl, availability: data.availability, item: entry.item });
+          for (const index of group.indexes) window.updateNearbyPrice(index, { text: displayPrice(data), sourceUrl: hasPrice ? data.sourceUrl : null, hasPrice, price: data.price, minPrice: data.minPrice, maxPrice: data.maxPrice, optionCount: data.optionCount, items: Array.isArray(data.items) ? data.items : [], imageUrl: data.imageUrl, availability: data.availability, item: entry.item });
         });
       } catch (error) {
         for (const group of batch) {
