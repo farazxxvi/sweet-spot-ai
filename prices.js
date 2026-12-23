@@ -342,6 +342,41 @@ export function createPriceFinder({
     return data.results;
   }
 
+  async function walmartSearch(item, key) {
+    const params = new URLSearchParams({ engine: 'walmart', query: item, api_key: key });
+    const response = await request(`https://serpapi.com/search.json?${params}`, { signal: AbortSignal.timeout(30000) });
+    if (!response.ok) throw providerError(response.status, response.headers?.get?.('retry-after'));
+    const data = await response.json();
+    if (!data || data.error || (data.organic_results !== undefined && !Array.isArray(data.organic_results))) throw providerError(502);
+    return data.organic_results || [];
+  }
+
+  async function targetSearch(item, key) {
+    const params = new URLSearchParams({ engine: 'target', q: item, api_key: key });
+    const response = await request(`https://serpapi.com/search.json?${params}`, { signal: AbortSignal.timeout(30000) });
+    if (!response.ok) throw providerError(response.status, response.headers?.get?.('retry-after'));
+    const data = await response.json();
+    if (!data || data.error || (data.organic_results !== undefined && !Array.isArray(data.organic_results))) throw providerError(502);
+    return data.organic_results || [];
+  }
+
+  function extractDedicatedPrice(result) {
+    const candidates = [
+      result?.primary_offer?.offer_price,
+      result?.price?.current_retail,
+      result?.price?.extracted_price,
+      result?.price?.extracted,
+      result?.extracted_price,
+      typeof result?.price === 'number' ? result.price : null
+    ];
+    for (const c of candidates) if (validPrice(c)) return c;
+    const raw = typeof result?.price === 'string'
+      ? result.price
+      : (result?.price?.raw || result?.price?.formatted_current_price || '');
+    const match = String(raw).match(/\$\s*(\d{1,4}(?:\.\d{2})?)/);
+    return match && validPrice(Number(match[1])) ? Number(match[1]) : null;
+  }
+
   async function productSearch(candidate, key) {
     const params = new URLSearchParams({ engine: 'google_product', gl: 'us', hl: 'en', api_key: key });
     if (validPageToken(candidate.immersive_product_page_token)) params.set('page_token', candidate.immersive_product_page_token);
@@ -405,6 +440,58 @@ export function createPriceFinder({
       }
     };
     addShoppingMatches(shopping, stores.map((_, i) => i));
+
+    // 1a) Dedicated SerpApi engines for Walmart & Target (returns full category lists per store).
+    if (serp) {
+      const walmartIndexes = [], targetIndexes = [];
+      stores.forEach((shop, index) => {
+        const chainKey = normalize(shop.name);
+        if (chainKey.includes('walmart')) walmartIndexes.push(index);
+        else if (chainKey.includes('target')) targetIndexes.push(index);
+      });
+
+      const dedicatedTasks = [];
+      if (walmartIndexes.length) {
+        dedicatedTasks.push((async () => {
+          try {
+            const results = await (bypassCache ? walmartSearch(item, serp) : getSerp(`${itemKey}|engine:walmart`, () => walmartSearch(item, serp)));
+            for (const index of walmartIndexes) {
+              const shop = stores[index];
+              for (const r of results) {
+                if (!matchingItem(r.title, item)) continue;
+                const price = extractDedicatedPrice(r);
+                const url = urlOf(r.product_page_url)?.href || null;
+                const avail = r.out_of_stock === true ? 'out_of_stock' : r.out_of_stock === false ? 'in_stock' : 'unknown';
+                if (price && url) {
+                  offersByStore[index].push(listed(shop, r.title, price, url, avail, r.thumbnail));
+                }
+              }
+            }
+          } catch {}
+        })());
+      }
+      if (targetIndexes.length) {
+        dedicatedTasks.push((async () => {
+          try {
+            const results = await (bypassCache ? targetSearch(item, serp) : getSerp(`${itemKey}|engine:target`, () => targetSearch(item, serp)));
+            for (const index of targetIndexes) {
+              const shop = stores[index];
+              for (const r of results) {
+                if (!matchingItem(r.title, item)) continue;
+                const price = extractDedicatedPrice(r);
+                const fallbackUrl = r.tcin ? `https://www.target.com/p/-/A-${r.tcin}` : null;
+                const url = urlOf(r.link)?.href || urlOf(fallbackUrl)?.href || null;
+                const image = r.thumbnail || r.main_image || (Array.isArray(r.images) ? r.images[0] : null);
+                if (price && url) {
+                  offersByStore[index].push(listed(shop, r.title, price, url, 'unknown', image));
+                }
+              }
+            }
+          } catch {}
+        })());
+      }
+      if (dedicatedTasks.length) await Promise.allSettled(dedicatedTasks);
+    }
 
     // 1b) If a major chain in this batch has <2 direct hits, do one cached retailer-scoped query (num=100).
     if (serpOK && serp) {
