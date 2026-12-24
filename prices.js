@@ -395,7 +395,12 @@ export function createPriceFinder({
     ['aldi', 'aldi.us'],
     ['whole foods', 'wholefoodsmarket.com'],
     ['costco', 'costco.com'],
-    ['sams club', 'samsclub.com']
+    ['sams club', 'samsclub.com'],
+    ['7 eleven', '7now.com'],
+    ['7eleven', '7now.com'],
+    ['seven eleven', '7now.com'],
+    ['meat farms', 'giuntas.instacart.com'],
+    ['giunta', 'giuntas.instacart.com']
   ];
 
   async function hasDataSearch(item, key) {
@@ -571,14 +576,6 @@ export function createPriceFinder({
       ])
     );
 
-    if (serp && !isCoolingDown('serpapi')) {
-      try {
-        shopping = await (bypassCache ? serpSearch(item, cleanZip, serp) : getSerp(serpCacheKey, () => serpSearch(item, cleanZip, serp)));
-        serpOK = true;
-        clearCooldown('serpapi');
-      } catch (error) { serpError = error; tripCooldown('serpapi', error); }
-    }
-
     // 1) Collect ALL matching direct offers from Shopping results per store.
     const googleShoppingUrl = (value) => {
       const url = urlOf(value);
@@ -605,8 +602,131 @@ export function createPriceFinder({
     };
     addShoppingMatches(shopping, stores.map((_, i) => i));
 
-    // Fallback 1: Bright Data SERP API Google Shopping (default zone serp_api1, Full JSON)
-    if (brightData && !isCoolingDown('brightdata') && shopping.length === 0) {
+    // 1) Tavily FIRST (primary always-on: general + concentrated per-store include_domains)
+    const collectByDomain = (maxOffers) => {
+      const groups = new Map();
+      stores.forEach((shop, index) => {
+        if (offersByStore[index].length >= maxOffers) return;
+        const normName = normalize(shop.name);
+        const match = ALL_CONCENTRATED_CHAINS.find(([key]) => normName.includes(key));
+        if (!match) return;
+        const domain = match[1];
+        if (!groups.has(domain)) groups.set(domain, { domain, indexes: [] });
+        groups.get(domain).indexes.push(index);
+      });
+      return [...groups.values()];
+    };
+
+    if (tavily && !isCoolingDown('tavily') && offersByStore.some(list => list.length === 0)) {
+      try {
+        const result = await getTavily(itemKey, async () => {
+          try { return { data: await tavilySearch(item, tavily) }; }
+          catch (error) { return { error }; }
+        });
+        if (result.error) throw result.error;
+        web = result.data;
+        tavilyOK = true;
+        clearCooldown('tavily');
+      } catch (error) { tavilyError = error; tripCooldown('tavily', error); }
+    }
+
+    // Merge Tavily snippet matches.
+    stores.forEach((shop, index) => {
+      for (const result of web) {
+        if (!matchingItem(result.title, item)) continue;
+        const url = directUrl(result.url, shop);
+        const price = priceFromSnippet(result, item);
+        if (url && price) offersByStore[index].push(listed(shop, result.title, price, url));
+      }
+    });
+
+    if (tavily && !isCoolingDown('tavily')) {
+      await Promise.allSettled(collectByDomain(5).map(async ({ domain, indexes }) => {
+        const tvKey = `${itemKey}|tavily-site:${domain}`;
+        try {
+          const result = await (bypassCache
+            ? (async () => { try { return { data: await tavilySearch(item, tavily, { includeDomains: [domain], query: `${item} price` }) }; } catch (error) { return { error }; } })()
+            : getTavily(tvKey, async () => { try { return { data: await tavilySearch(item, tavily, { includeDomains: [domain], query: `${item} price` }) }; } catch (error) { return { error }; } }));
+          if (result.error) { console.warn('[tavily-site]', { domain, status: result.error.status || 0 }); tripCooldown('tavily', result.error); return; }
+          tavilyOK = true;
+          clearCooldown('tavily');
+          for (const index of indexes) {
+            const shop = stores[index];
+            for (const entry of result.data) {
+              if (!matchingItem(entry.title, item)) continue;
+              const url = directUrl(entry.url, shop);
+              const price = priceFromSnippet(entry, item);
+              if (url && price) offersByStore[index].push(listed(shop, entry.title, price, url));
+            }
+          }
+        } catch (err) { console.warn('[tavily-site]', { domain, message: String(err?.message || err).slice(0, 120) }); }
+      }));
+    }
+
+    // 2) HasData SECOND (concentrated site: search capped at 4 empty chains + Shopping fallback)
+    if (hasData && !isCoolingDown('hasdata')) {
+      await Promise.allSettled(collectByDomain(1).slice(0, 4).map(async ({ domain, indexes }) => {
+        const q = `site:${domain} ${item}`;
+        const hdKey = `${itemKey}|hd-site:${domain}`;
+        try {
+          const result = await (bypassCache
+            ? (async () => { try { return { data: await hasDataSearch(q, hasData) }; } catch (error) { return { error }; } })()
+            : getHasData(hdKey, async () => { try { return { data: await hasDataSearch(q, hasData) }; } catch (error) { return { error }; } }));
+          if (result.error) { console.warn('[hasdata-site]', { domain, status: result.error.status || 0 }); tripCooldown('hasdata', result.error); return; }
+          hasDataOK = true;
+          clearCooldown('hasdata');
+          for (const index of indexes) {
+            const shop = stores[index];
+            for (const entry of result.data) {
+              if (!matchingItem(entry.title, item)) continue;
+              const url = directUrl(entry.link, shop) || directUrl(entry.product_link, shop);
+              const price = explicitPrice(entry);
+              if (price && url) offersByStore[index].push(listed(shop, entry.title, price, url, 'unknown', entry.thumbnail));
+            }
+          }
+        } catch (err) { console.warn('[hasdata-site]', { domain, message: String(err?.message || err).slice(0, 120) }); }
+      }));
+    }
+
+    if (hasData && !isCoolingDown('hasdata') && shopping.length === 0 && offersByStore.some(list => list.length < 5)) {
+      try {
+        const result = await (bypassCache
+          ? (async () => { try { return { data: await hasDataSearch(item, hasData) }; } catch (error) { return { error }; } })()
+          : getHasData(itemKey, async () => { try { return { data: await hasDataSearch(item, hasData) }; } catch (error) { return { error }; } }));
+        if (result.error) throw result.error;
+        shopping = result.data;
+        hasDataOK = true;
+        clearCooldown('hasdata');
+        addShoppingMatches(shopping, stores.map((_, i) => i));
+      } catch (error) { hasDataError = error; tripCooldown('hasdata', error); }
+    }
+
+    // 3) Bright Data THIRD (concentrated site: search for chains < 5 + Shopping fallback)
+    if (brightData && !isCoolingDown('brightdata')) {
+      await Promise.allSettled(collectByDomain(5).map(async ({ domain, indexes }) => {
+        const q = `site:${domain} ${item}`;
+        const bdKey = `${itemKey}|site:${domain}|zone:${zone}`;
+        try {
+          const result = await (bypassCache
+            ? (async () => { try { return { data: await brightDataSearch(q, brightData, zone, { shoppingTab: false }) }; } catch (error) { return { error }; } })()
+            : getBrightData(bdKey, async () => { try { return { data: await brightDataSearch(q, brightData, zone, { shoppingTab: false }) }; } catch (error) { return { error }; } }));
+          if (result.error) { console.warn('[brightdata-site]', { domain, status: result.error.status || 0 }); tripCooldown('brightdata', result.error); return; }
+          brightDataOK = true;
+          clearCooldown('brightdata');
+          for (const index of indexes) {
+            const shop = stores[index];
+            for (const entry of result.data) {
+              if (!matchingItem(entry.title, item)) continue;
+              const url = directUrl(entry.link, shop) || directUrl(entry.product_link, shop);
+              const price = explicitPrice(entry) || priceFromSnippet(entry, item);
+              if (price && url) offersByStore[index].push(listed(shop, entry.title, price, url, 'unknown', entry.thumbnail));
+            }
+          }
+        } catch (err) { console.warn('[brightdata-site]', { domain, message: String(err?.message || err).slice(0, 120) }); }
+      }));
+    }
+
+    if (brightData && !isCoolingDown('brightdata') && shopping.length === 0 && offersByStore.some(list => list.length < 5)) {
       try {
         const bdKey = `${itemKey}|zone:${zone}|shop`;
         const result = await (bypassCache
@@ -620,22 +740,117 @@ export function createPriceFinder({
       } catch (error) { brightDataError = error; tripCooldown('brightdata', error); }
     }
 
-    // Fallback 2: HasData Google Shopping (1,000 credits/mo, 10 credits/call)
-    if (hasData && !isCoolingDown('hasdata') && shopping.length === 0) {
+    // 3b) Delivery platform fallback (Instacart, DoorDash, Uber Eats) for local stores still at 0 offers.
+    const DELIVERY_DOMAINS = ['instacart.com', 'doordash.com', 'ubereats.com'];
+    const ONLINE_ONLY_NAMES = new Set(['amazon fresh', 'amazon', 'ebay', 'uber eats', 'ubereats']);
+    const deliveryUrl = (value) => {
+      const parsed = urlOf(value);
+      if (!parsed) return null;
+      const host = parsed.hostname.toLowerCase();
+      return DELIVERY_DOMAINS.some(d => host === d || host.endsWith('.' + d)) ? parsed.href : null;
+    };
+    const isLikelyFoodStore = (shop) => /supermarket|grocery|convenience|chemist|pharmacy|wholesale|department|bakery|deli|market|food/i.test(String(shop.type || ''))
+      || /market|mart|deli|farm|food|grocer|pharmacy|drug|bakery|bagel|cafe|coffee|dairy|bodega/i.test(String(shop.name || ''));
+    const storeMentioned = (entry, shopName) => {
+      const hay = normalize(`${entry.title || ''} ${entry.url || entry.link || ''} ${entry.content || entry.snippet || ''}`);
+      const tokens = normalize(shopName).split(' ').filter(t => t.length >= 3);
+      return tokens.length > 0 && tokens.every(t => hay.includes(t));
+    };
+    const collectUnmatchedLocal = (maxStores) => {
+      const groups = new Map();
+      stores.forEach((shop, index) => {
+        if (offersByStore[index].length > 0) return;
+        const normName = normalize(shop.name);
+        if (!normName || ONLINE_ONLY_NAMES.has(normName)) return;
+        if (!isLikelyFoodStore(shop)) return;
+        if (!groups.has(normName)) groups.set(normName, { name: shop.name, normName, indexes: [] });
+        groups.get(normName).indexes.push(index);
+      });
+      return [...groups.values()].slice(0, maxStores);
+    };
+
+    if (tavily && !isCoolingDown('tavily')) {
+      const targets = collectUnmatchedLocal(4);
+      await Promise.allSettled(targets.map(async ({ name, normName, indexes }) => {
+        const tvKey = `${itemKey}|delivery-tv:${normName}`;
+        const q = `"${name}" ${item} price`;
+        try {
+          const result = await (bypassCache
+            ? (async () => { try { return { data: await tavilySearch(item, tavily, { includeDomains: DELIVERY_DOMAINS, query: q }) }; } catch (error) { return { error }; } })()
+            : getTavily(tvKey, async () => { try { return { data: await tavilySearch(item, tavily, { includeDomains: DELIVERY_DOMAINS, query: q }) }; } catch (error) { return { error }; } }));
+          if (result.error) { console.warn('[delivery-tavily]', { store: name, status: result.error.status || 0 }); tripCooldown('tavily', result.error); return; }
+          tavilyOK = true;
+          clearCooldown('tavily');
+          for (const entry of result.data) {
+            if (!matchingItem(entry.title, item) || !storeMentioned(entry, name)) continue;
+            const url = deliveryUrl(entry.url);
+            const price = priceFromSnippet(entry, item);
+            if (!url || !price) continue;
+            for (const index of indexes) offersByStore[index].push(listed(stores[index], entry.title, price, url));
+          }
+        } catch (err) { console.warn('[delivery-tavily]', { store: name, message: String(err?.message || err).slice(0, 120) }); }
+      }));
+    }
+
+    if (hasData && !isCoolingDown('hasdata')) {
+      const targets = collectUnmatchedLocal(2);
+      await Promise.allSettled(targets.map(async ({ name, normName, indexes }) => {
+        const q = `(site:instacart.com OR site:doordash.com OR site:ubereats.com) "${name}" ${item}`;
+        const hdKey = `${itemKey}|delivery-hd:${normName}`;
+        try {
+          const result = await (bypassCache
+            ? (async () => { try { return { data: await hasDataSearch(q, hasData) }; } catch (error) { return { error }; } })()
+            : getHasData(hdKey, async () => { try { return { data: await hasDataSearch(q, hasData) }; } catch (error) { return { error }; } }));
+          if (result.error) { console.warn('[delivery-hasdata]', { store: name, status: result.error.status || 0 }); tripCooldown('hasdata', result.error); return; }
+          hasDataOK = true;
+          clearCooldown('hasdata');
+          for (const entry of result.data) {
+            if (!matchingItem(entry.title, item) || !storeMentioned(entry, name)) continue;
+            const url = deliveryUrl(entry.link) || deliveryUrl(entry.product_link);
+            const price = explicitPrice(entry);
+            if (!url || !price) continue;
+            for (const index of indexes) offersByStore[index].push(listed(stores[index], entry.title, price, url, 'unknown', entry.thumbnail));
+          }
+        } catch (err) { console.warn('[delivery-hasdata]', { store: name, message: String(err?.message || err).slice(0, 120) }); }
+      }));
+    }
+
+    if (brightData && !isCoolingDown('brightdata')) {
+      const targets = collectUnmatchedLocal(2);
+      await Promise.allSettled(targets.map(async ({ name, normName, indexes }) => {
+        const q = `(site:instacart.com OR site:doordash.com OR site:ubereats.com) "${name}" ${item}`;
+        const bdKey = `${itemKey}|delivery-bd:${normName}|zone:${zone}`;
+        try {
+          const result = await (bypassCache
+            ? (async () => { try { return { data: await brightDataSearch(q, brightData, zone, { shoppingTab: false }) }; } catch (error) { return { error }; } })()
+            : getBrightData(bdKey, async () => { try { return { data: await brightDataSearch(q, brightData, zone, { shoppingTab: false }) }; } catch (error) { return { error }; } }));
+          if (result.error) { console.warn('[delivery-brightdata]', { store: name, status: result.error.status || 0 }); tripCooldown('brightdata', result.error); return; }
+          brightDataOK = true;
+          clearCooldown('brightdata');
+          for (const entry of result.data) {
+            if (!matchingItem(entry.title, item) || !storeMentioned(entry, name)) continue;
+            const url = deliveryUrl(entry.link) || deliveryUrl(entry.product_link);
+            const price = explicitPrice(entry) || priceFromSnippet(entry, item);
+            if (!url || !price) continue;
+            for (const index of indexes) offersByStore[index].push(listed(stores[index], entry.title, price, url, 'unknown', entry.thumbnail));
+          }
+        } catch (err) { console.warn('[delivery-brightdata]', { store: name, message: String(err?.message || err).slice(0, 120) }); }
+      }));
+    }
+
+    // 3c) SerpApi BACKUP ONLY (runs only when stores still have < 5 offers or availabilityOnly)
+    const needSerpBackup = availabilityOnly || offersByStore.some(list => list.length < 5);
+    if (needSerpBackup && serp && !isCoolingDown('serpapi')) {
       try {
-        const result = await (bypassCache
-          ? (async () => { try { return { data: await hasDataSearch(item, hasData) }; } catch (error) { return { error }; } })()
-          : getHasData(itemKey, async () => { try { return { data: await hasDataSearch(item, hasData) }; } catch (error) { return { error }; } }));
-        if (result.error) throw result.error;
-        shopping = result.data;
-        hasDataOK = true;
-        clearCooldown('hasdata');
+        shopping = await (bypassCache ? serpSearch(item, cleanZip, serp) : getSerp(serpCacheKey, () => serpSearch(item, cleanZip, serp)));
+        serpOK = true;
+        clearCooldown('serpapi');
         addShoppingMatches(shopping, stores.map((_, i) => i));
-      } catch (error) { hasDataError = error; tripCooldown('hasdata', error); }
+      } catch (error) { serpError = error; tripCooldown('serpapi', error); }
     }
 
     // 1a) Dedicated SerpApi engines for Walmart, Target, Amazon Fresh, Amazon, eBay, Uber Eats.
-    if (serp && !isCoolingDown('serpapi')) {
+    if (needSerpBackup && serp && !isCoolingDown('serpapi')) {
       const walmartIndexes = [], targetIndexes = [];
       stores.forEach((shop, index) => {
         const chainKey = normalize(shop.name);
@@ -863,116 +1078,6 @@ export function createPriceFinder({
           }
         }
       }
-    }
-
-    // 3) Tavily fallback when any store still has no offers.
-    if (tavily && offersByStore.some(list => list.length === 0)) {
-      try {
-        const result = await getTavily(itemKey, async () => {
-          try { return { data: await tavilySearch(item, tavily) }; }
-          catch (error) { return { error }; }
-        });
-        if (result.error) throw result.error;
-        web = result.data;
-        tavilyOK = true;
-      } catch (error) { tavilyError = error; }
-    }
-
-    // Merge Tavily snippet matches.
-    stores.forEach((shop, index) => {
-      for (const result of web) {
-        if (!matchingItem(result.title, item)) continue;
-        const url = directUrl(result.url, shop);
-        const price = priceFromSnippet(result, item);
-        if (url && price) offersByStore[index].push(listed(shop, result.title, price, url));
-      }
-    });
-
-    // 3b) Cascading concentrated per-store searches for ALL mainstream chains:
-    //     Bright Data (site:) -> Tavily (include_domains) -> HasData (site:, only if still 0)
-    const collectByDomain = (maxOffers) => {
-      const groups = new Map();
-      stores.forEach((shop, index) => {
-        if (offersByStore[index].length >= maxOffers) return;
-        const normName = normalize(shop.name);
-        const match = ALL_CONCENTRATED_CHAINS.find(([key]) => normName.includes(key));
-        if (!match) return;
-        const domain = match[1];
-        if (!groups.has(domain)) groups.set(domain, { domain, indexes: [] });
-        groups.get(domain).indexes.push(index);
-      });
-      return [...groups.values()];
-    };
-
-    if (brightData && !isCoolingDown('brightdata')) {
-      await Promise.allSettled(collectByDomain(5).map(async ({ domain, indexes }) => {
-        const q = `site:${domain} ${item}`;
-        const bdKey = `${itemKey}|site:${domain}|zone:${zone}`;
-        try {
-          const result = await (bypassCache
-            ? (async () => { try { return { data: await brightDataSearch(q, brightData, zone, { shoppingTab: false }) }; } catch (error) { return { error }; } })()
-            : getBrightData(bdKey, async () => { try { return { data: await brightDataSearch(q, brightData, zone, { shoppingTab: false }) }; } catch (error) { return { error }; } }));
-          if (result.error) { console.warn('[brightdata-site]', { domain, status: result.error.status || 0 }); tripCooldown('brightdata', result.error); return; }
-          brightDataOK = true;
-          clearCooldown('brightdata');
-          for (const index of indexes) {
-            const shop = stores[index];
-            for (const entry of result.data) {
-              if (!matchingItem(entry.title, item)) continue;
-              const url = directUrl(entry.link, shop) || directUrl(entry.product_link, shop);
-              const price = explicitPrice(entry) || priceFromSnippet(entry, item);
-              if (price && url) offersByStore[index].push(listed(shop, entry.title, price, url, 'unknown', entry.thumbnail));
-            }
-          }
-        } catch (err) { console.warn('[brightdata-site]', { domain, message: String(err?.message || err).slice(0, 120) }); }
-      }));
-    }
-
-    if (tavily && !isCoolingDown('tavily')) {
-      await Promise.allSettled(collectByDomain(5).map(async ({ domain, indexes }) => {
-        const tvKey = `${itemKey}|tavily-site:${domain}`;
-        try {
-          const result = await (bypassCache
-            ? (async () => { try { return { data: await tavilySearch(item, tavily, { includeDomains: [domain], query: `${item} price` }) }; } catch (error) { return { error }; } })()
-            : getTavily(tvKey, async () => { try { return { data: await tavilySearch(item, tavily, { includeDomains: [domain], query: `${item} price` }) }; } catch (error) { return { error }; } }));
-          if (result.error) { console.warn('[tavily-site]', { domain, status: result.error.status || 0 }); tripCooldown('tavily', result.error); return; }
-          tavilyOK = true;
-          clearCooldown('tavily');
-          for (const index of indexes) {
-            const shop = stores[index];
-            for (const entry of result.data) {
-              if (!matchingItem(entry.title, item)) continue;
-              const url = directUrl(entry.url, shop);
-              const price = priceFromSnippet(entry, item);
-              if (url && price) offersByStore[index].push(listed(shop, entry.title, price, url));
-            }
-          }
-        } catch (err) { console.warn('[tavily-site]', { domain, message: String(err?.message || err).slice(0, 120) }); }
-      }));
-    }
-
-    if (hasData && !isCoolingDown('hasdata')) {
-      await Promise.allSettled(collectByDomain(1).slice(0, 4).map(async ({ domain, indexes }) => {
-        const q = `site:${domain} ${item}`;
-        const hdKey = `${itemKey}|hd-site:${domain}`;
-        try {
-          const result = await (bypassCache
-            ? (async () => { try { return { data: await hasDataSearch(q, hasData) }; } catch (error) { return { error }; } })()
-            : getHasData(hdKey, async () => { try { return { data: await hasDataSearch(q, hasData) }; } catch (error) { return { error }; } }));
-          if (result.error) { console.warn('[hasdata-site]', { domain, status: result.error.status || 0 }); tripCooldown('hasdata', result.error); return; }
-          hasDataOK = true;
-          clearCooldown('hasdata');
-          for (const index of indexes) {
-            const shop = stores[index];
-            for (const entry of result.data) {
-              if (!matchingItem(entry.title, item)) continue;
-              const url = directUrl(entry.link, shop) || directUrl(entry.product_link, shop);
-              const price = explicitPrice(entry);
-              if (price && url) offersByStore[index].push(listed(shop, entry.title, price, url, 'unknown', entry.thumbnail));
-            }
-          }
-        } catch (err) { console.warn('[hasdata-site]', { domain, message: String(err?.message || err).slice(0, 120) }); }
-      }));
     }
 
     // 4) Merge per-store adapter results (Open Prices).
