@@ -183,7 +183,8 @@
     (showAll ? fl : fl.slice(0, 8)).forEach(sw => {
       const card = el('div', 'discovery-sweet'), ch = btn('', 'discovery-sweet-pick');
       ch.append(picture(sw), el('span', '', sw.name)); ch.addEventListener('click', () => pick(sw.name));
-      card.append(ch, heart(sw.name)); popList.append(card);
+      const ib = btn('ⓘ', 'discovery-heart ss-off-trigger'); ib.setAttribute('aria-label', `Nutrition and details for ${sw.name}`); ib.addEventListener('click', () => window.openProductInfo?.(sw.name, sw.barcode || ''));
+      card.append(ch, ib, heart(sw.name)); popList.append(card);
     });
     more.hidden = fl.length <= 8; more.textContent = showAll ? 'Show fewer' : `Show all ${fl.length} sweets`;
   }
@@ -239,4 +240,141 @@
     syncShops();
   }
   renderCats(); renderPop(); renderFavs();
+})();
+/* sweet-spot-off-modal */
+(() => {
+  'use strict';
+  const CACHE_KEY = 'ss_off_cache_v2';
+  const TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  const FIELDS = 'code,product_name,brands,quantity,serving_size,selected_images,image_front_url,ingredients_text,ingredients_analysis_tags,allergens_tags,traces_tags,additives_tags,labels_tags,categories_tags,countries_tags,packaging,packaging_tags,nutriscore_grade,nova_group,ecoscore_grade,nutriments';
+  const readCache = () => { try { const v = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
+  const writeCache = m => { try { const ks = Object.keys(m); if (ks.length > 60) ks.sort((a,b)=>(m[a]?.at||0)-(m[b]?.at||0)).slice(0,ks.length-60).forEach(k=>delete m[k]); localStorage.setItem(CACHE_KEY, JSON.stringify(m)); } catch {} };
+  const cleanTag = t => String(t || '').replace(/^[a-z]{2}:/, '').replace(/-/g, ' ').trim();
+  const cleanList = (arr, max = 12) => [...new Set((Array.isArray(arr) ? arr : []).map(cleanTag).filter(Boolean))].slice(0, max);
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
+  const pickImg = disp => (disp && (disp.en || Object.values(disp)[0])) || null;
+  const parseDiet = ts => {
+    const a = Array.isArray(ts) ? ts : [], out = [];
+    if (a.includes('en:vegan')) out.push(['Vegan', 'ss-tag-good']);
+    else if (a.includes('en:non-vegan')) out.push(['Not vegan', 'ss-tag-bad']);
+    else if (a.includes('en:maybe-vegan')) out.push(['Maybe vegan', 'ss-tag-warn']);
+    else out.push(['Vegan unknown', 'ss-tag-muted']);
+    if (a.includes('en:vegetarian')) out.push(['Vegetarian', 'ss-tag-good']);
+    else if (a.includes('en:non-vegetarian')) out.push(['Not vegetarian', 'ss-tag-bad']);
+    if (a.includes('en:palm-oil-free')) out.push(['Palm-oil-free', 'ss-tag-good']);
+    else if (a.includes('en:palm-oil')) out.push(['Contains palm oil', 'ss-tag-warn']);
+    return out;
+  };
+  async function fetchProduct(name, barcode) {
+    const key = `${String(barcode || '').trim()}|${String(name || '').toLowerCase().trim()}`;
+    const cache = readCache(), hit = cache[key];
+    if (hit && Date.now() - hit.at < TTL_MS) return hit.product;
+    let product = null;
+    const code = String(barcode || '').replace(/\D/g, '');
+    if (code.length >= 8) {
+      const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=${FIELDS}`, { signal: AbortSignal.timeout(8000), credentials: 'omit' });
+      if (r.ok) { const x = await r.json(); if (x?.product) product = x.product; }
+    }
+    if (!product && name) {
+      const r = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(name)}&search_simple=1&action=process&json=1&page_size=1&fields=${FIELDS}`, { signal: AbortSignal.timeout(8000), credentials: 'omit' });
+      if (r.ok) { const x = await r.json(); if (Array.isArray(x?.products) && x.products[0]) product = x.products[0]; }
+    }
+    if (product) { cache[key] = { at: Date.now(), product }; writeCache(cache); }
+    return product;
+  }
+  let modal = null;
+  const closeModal = () => { if (modal) modal.hidden = true; document.body.classList.remove('ss-modal-open'); };
+  const ensureModal = () => {
+    if (modal) return modal;
+    modal = el('div', 'ss-off-backdrop'); modal.id = 'ss-off-modal'; modal.hidden = true;
+    modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-labelledby', 'ss-off-title');
+    modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal && !modal.hidden) closeModal(); });
+    document.body.append(modal); return modal;
+  };
+  const fmt = (v, u = 'g') => { const n = Number(v); if (!Number.isFinite(n)) return '—'; return u === 'kcal' ? `${Math.round(n)} kcal` : `${Number(n.toFixed(n < 10 ? 1 : 0))}${u}`; };
+  function renderBody(card, name, product) {
+    const body = card.querySelector('.ss-off-body'); body.replaceChildren();
+    if (!product) { body.append(el('p', 'discovery-muted', `No Open Food Facts match found for “${name}”.`)); return; }
+    const top = el('div', 'ss-off-top');
+    const frontUrl = pickImg(product?.selected_images?.front?.display) || product?.image_front_url;
+    if (typeof frontUrl === 'string' && frontUrl.startsWith('https://')) {
+      const img = el('img', 'ss-off-img'); img.src = frontUrl; img.alt = product.product_name || name; img.referrerPolicy = 'no-referrer';
+      img.addEventListener('error', () => img.remove(), { once: true }); top.append(img);
+    }
+    const info = el('div', 'ss-off-info');
+    if (product.brands) info.append(el('p', 'ss-off-brand', product.brands));
+    const metaBits = [product.quantity && `Size: ${product.quantity}`, product.serving_size && `Serving: ${product.serving_size}`].filter(Boolean);
+    if (metaBits.length) info.append(el('p', 'discovery-muted', metaBits.join(' · ')));
+    if (product.code) {
+      const row = el('div', 'ss-off-barcode-row'); row.append(el('code', 'ss-off-code', product.code));
+      const cp = el('button', 'ss-options-toggle ss-off-copy', 'Copy'); cp.type = 'button';
+      cp.addEventListener('click', () => navigator.clipboard?.writeText(String(product.code)).then(() => { cp.textContent = 'Copied'; setTimeout(() => { cp.textContent = 'Copy'; }, 1500); }).catch(() => {}));
+      row.append(cp); info.append(row);
+    }
+    const tags = el('div', 'ss-off-tags');
+    parseDiet(product.ingredients_analysis_tags).forEach(([l, c]) => tags.append(el('span', `ss-off-tag ${c}`, l)));
+    if (product.nutriscore_grade && /^[a-e]$/i.test(product.nutriscore_grade)) tags.append(el('span', 'ss-off-tag ss-tag-info', `Nutri-Score ${product.nutriscore_grade.toUpperCase()}`));
+    if (product.nova_group) tags.append(el('span', 'ss-off-tag ss-tag-muted', `NOVA ${product.nova_group}`));
+    if (product.ecoscore_grade && /^[a-e]$/i.test(product.ecoscore_grade)) tags.append(el('span', 'ss-off-tag ss-tag-good', `Eco-Score ${product.ecoscore_grade.toUpperCase()}`));
+    info.append(tags); top.append(info); body.append(top);
+    const labels = cleanList(product.labels_tags, 10);
+    if (labels.length) { const lw = el('div', 'ss-off-tags'); labels.forEach(l => lw.append(el('span', 'ss-off-tag ss-tag-muted', l))); body.append(lw); }
+    const addLine = (title, val) => { if (val) body.append(el('p', 'ss-off-line', `${title}: ${val}`)); };
+    addLine('Allergens', cleanList(product.allergens_tags, 16).join(', '));
+    addLine('May contain traces', cleanList(product.traces_tags, 16).join(', '));
+    addLine('Additives', cleanList(product.additives_tags, 16).map(x => x.toUpperCase()).join(', '));
+    const n = product.nutriments || {};
+    const rows = [
+      ['Calories', n['energy-kcal_serving'], n['energy-kcal_100g'], 'kcal'],
+      ['Fat', n.fat_serving, n.fat_100g, 'g'],
+      ['Saturated fat', n['saturated-fat_serving'], n['saturated-fat_100g'], 'g'],
+      ['Carbs', n.carbohydrates_serving, n.carbohydrates_100g, 'g'],
+      ['Sugars', n.sugars_serving, n.sugars_100g, 'g'],
+      ['Fiber', n.fiber_serving, n.fiber_100g, 'g'],
+      ['Protein', n.proteins_serving, n.proteins_100g, 'g'],
+      ['Salt', n.salt_serving, n.salt_100g, 'g']
+    ].filter(([, s, g]) => Number.isFinite(Number(s)) || Number.isFinite(Number(g)));
+    if (rows.length) {
+      const tb = el('table', 'ss-off-table'), th = el('thead'), hr = el('tr'), bd = el('tbody');
+      hr.append(el('th', '', 'Nutrition'), el('th', '', product.serving_size ? `Serving (${product.serving_size})` : 'Per serving'), el('th', '', 'Per 100g'));
+      th.append(hr); tb.append(th);
+      rows.forEach(([l, s, g, u]) => { const r = el('tr'); r.append(el('td', '', l), el('td', '', fmt(s, u)), el('td', '', fmt(g, u))); bd.append(r); });
+      tb.append(bd); body.append(tb);
+    }
+    if (product.ingredients_text) { const dt = el('details', 'ss-off-ingredients'); dt.append(el('summary', '', 'Ingredients'), el('p', '', product.ingredients_text)); body.append(dt); }
+    const pack = typeof product.packaging === 'string' && product.packaging.trim() ? product.packaging.trim() : cleanList(product.packaging_tags, 8).join(', ');
+    addLine('Packaging', pack);
+    addLine('Categories', cleanList(product.categories_tags, 6).join(', '));
+    addLine('Countries sold in', cleanList(product.countries_tags, 8).join(', '));
+    const extras = [
+      ['Ingredients photo', pickImg(product?.selected_images?.ingredients?.display)],
+      ['Nutrition label photo', pickImg(product?.selected_images?.nutrition?.display)]
+    ].filter(([, u]) => typeof u === 'string' && u.startsWith('https://'));
+    if (extras.length) {
+      const ph = el('div', 'ss-off-extra-photos');
+      extras.forEach(([lbl, u]) => {
+        const a = el('a', 'ss-off-extra-link'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        const im = el('img', 'ss-off-extra-thumb'); im.src = u; im.alt = lbl; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer';
+        im.addEventListener('error', () => a.remove(), { once: true });
+        a.append(im, el('span', '', lbl)); ph.append(a);
+      });
+      body.append(ph);
+    }
+    const acts = el('div', 'ss-off-actions'), sb = el('button', 'primary ss-off-search', 'Search prices'); sb.type = 'button';
+    sb.addEventListener('click', () => { const inp = document.getElementById('item'), frm = document.getElementById('search-form'); if (inp) inp.value = product.product_name || name; closeModal(); if (frm) frm.requestSubmit(); else inp?.focus(); });
+    acts.append(sb);
+    if (product.code) { const a = el('a', 'ss-options-toggle', 'Open Food Facts ↗'); a.href = `https://world.openfoodfacts.org/product/${encodeURIComponent(product.code)}`; a.target = '_blank'; a.rel = 'noopener noreferrer'; acts.append(a); }
+    body.append(acts);
+  }
+  window.openProductInfo = async (name, barcode = '') => {
+    const clean = String(name || '').trim(); if (!clean && !barcode) return;
+    const m = ensureModal(); m.replaceChildren();
+    const card = el('div', 'ss-off-card'), head = el('div', 'ss-off-head'), title = el('h3', '', clean || 'Product info'); title.id = 'ss-off-title';
+    const close = el('button', 'ss-off-close', '×'); close.type = 'button'; close.setAttribute('aria-label', 'Close product details'); close.addEventListener('click', closeModal);
+    head.append(title, close); const body = el('div', 'ss-off-body'); body.append(el('p', 'discovery-muted', 'Loading nutrition & ingredients…'));
+    card.append(head, body); m.append(card); m.hidden = false; document.body.classList.add('ss-modal-open'); close.focus();
+    try { const prod = await fetchProduct(clean, barcode); if (prod?.product_name) title.textContent = prod.product_name; renderBody(card, clean, prod); }
+    catch { body.replaceChildren(el('p', 'discovery-muted', 'Could not load product info right now.')); }
+  };
 })();
