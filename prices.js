@@ -378,7 +378,14 @@ export function createPriceFinder({
     return data.results;
   }
 
-  const BRIGHTDATA_SITE_CHAINS = [
+  const ALL_CONCENTRATED_CHAINS = [
+    ['walmart', 'walmart.com'],
+    ['target', 'target.com'],
+    ['amazon fresh', 'amazon.com'],
+    ['amazon', 'amazon.com'],
+    ['ebay', 'ebay.com'],
+    ['uber eats', 'ubereats.com'],
+    ['ubereats', 'ubereats.com'],
     ['shoprite', 'shoprite.com'],
     ['stop shop', 'stopandshop.com'],
     ['cvs', 'cvs.com'],
@@ -386,9 +393,7 @@ export function createPriceFinder({
     ['bjs', 'bjs.com'],
     ['wegmans', 'wegmans.com'],
     ['aldi', 'aldi.us'],
-    ['whole foods', 'wholefoodsmarket.com']
-  ];
-  const TAVILY_SITE_CHAINS = [
+    ['whole foods', 'wholefoodsmarket.com'],
     ['costco', 'costco.com'],
     ['sams club', 'samsclub.com']
   ];
@@ -883,19 +888,24 @@ export function createPriceFinder({
       }
     });
 
-    // 3b) Dedicated Bright Data site: searches for mainstream chains (5,000/mo free)
-    if (brightData && !isCoolingDown('brightdata')) {
-      const bdGroups = new Map();
+    // 3b) Cascading concentrated per-store searches for ALL mainstream chains:
+    //     Bright Data (site:) -> Tavily (include_domains) -> HasData (site:, only if still 0)
+    const collectByDomain = (maxOffers) => {
+      const groups = new Map();
       stores.forEach((shop, index) => {
-        if (offersByStore[index].length >= 5) return;
+        if (offersByStore[index].length >= maxOffers) return;
         const normName = normalize(shop.name);
-        const match = BRIGHTDATA_SITE_CHAINS.find(([key]) => normName.includes(key));
+        const match = ALL_CONCENTRATED_CHAINS.find(([key]) => normName.includes(key));
         if (!match) return;
         const domain = match[1];
-        if (!bdGroups.has(domain)) bdGroups.set(domain, { domain, indexes: [] });
-        bdGroups.get(domain).indexes.push(index);
+        if (!groups.has(domain)) groups.set(domain, { domain, indexes: [] });
+        groups.get(domain).indexes.push(index);
       });
-      await Promise.allSettled([...bdGroups.values()].map(async ({ domain, indexes }) => {
+      return [...groups.values()];
+    };
+
+    if (brightData && !isCoolingDown('brightdata')) {
+      await Promise.allSettled(collectByDomain(5).map(async ({ domain, indexes }) => {
         const q = `site:${domain} ${item}`;
         const bdKey = `${itemKey}|site:${domain}|zone:${zone}`;
         try {
@@ -918,19 +928,8 @@ export function createPriceFinder({
       }));
     }
 
-    // 3c) Dedicated Tavily domain-filtered searches for Costco & Sam's Club (1,000/mo free)
     if (tavily && !isCoolingDown('tavily')) {
-      const tvGroups = new Map();
-      stores.forEach((shop, index) => {
-        if (offersByStore[index].length >= 5) return;
-        const normName = normalize(shop.name);
-        const match = TAVILY_SITE_CHAINS.find(([key]) => normName.includes(key));
-        if (!match) return;
-        const domain = match[1];
-        if (!tvGroups.has(domain)) tvGroups.set(domain, { domain, indexes: [] });
-        tvGroups.get(domain).indexes.push(index);
-      });
-      await Promise.allSettled([...tvGroups.values()].map(async ({ domain, indexes }) => {
+      await Promise.allSettled(collectByDomain(5).map(async ({ domain, indexes }) => {
         const tvKey = `${itemKey}|tavily-site:${domain}`;
         try {
           const result = await (bypassCache
@@ -948,7 +947,31 @@ export function createPriceFinder({
               if (url && price) offersByStore[index].push(listed(shop, entry.title, price, url));
             }
           }
-        } catch {}
+        } catch (err) { console.warn('[tavily-site]', { domain, message: String(err?.message || err).slice(0, 120) }); }
+      }));
+    }
+
+    if (hasData && !isCoolingDown('hasdata')) {
+      await Promise.allSettled(collectByDomain(1).slice(0, 4).map(async ({ domain, indexes }) => {
+        const q = `site:${domain} ${item}`;
+        const hdKey = `${itemKey}|hd-site:${domain}`;
+        try {
+          const result = await (bypassCache
+            ? (async () => { try { return { data: await hasDataSearch(q, hasData) }; } catch (error) { return { error }; } })()
+            : getHasData(hdKey, async () => { try { return { data: await hasDataSearch(q, hasData) }; } catch (error) { return { error }; } }));
+          if (result.error) { console.warn('[hasdata-site]', { domain, status: result.error.status || 0 }); tripCooldown('hasdata', result.error); return; }
+          hasDataOK = true;
+          clearCooldown('hasdata');
+          for (const index of indexes) {
+            const shop = stores[index];
+            for (const entry of result.data) {
+              if (!matchingItem(entry.title, item)) continue;
+              const url = directUrl(entry.link, shop) || directUrl(entry.product_link, shop);
+              const price = explicitPrice(entry);
+              if (price && url) offersByStore[index].push(listed(shop, entry.title, price, url, 'unknown', entry.thumbnail));
+            }
+          }
+        } catch (err) { console.warn('[hasdata-site]', { domain, message: String(err?.message || err).slice(0, 120) }); }
       }));
     }
 
