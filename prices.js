@@ -408,7 +408,10 @@ export function createPriceFinder({
     ['uncle giuseppe', 'order.uncleg.com'],
     ['uncleg', 'order.uncleg.com'],
     ['family dollar', 'familydollar.com'],
-    ['dollar tree', 'dollartree.com']
+    ['dollar tree', 'dollartree.com'],
+    ['trader joe', 'traderjoes.com'],
+    ['dollar general', 'dollargeneral.com'],
+    ['7 11', '7now.com']
   ];
 
   async function hasDataSearch(item, key) {
@@ -757,8 +760,8 @@ export function createPriceFinder({
       const host = parsed.hostname.toLowerCase();
       return DELIVERY_DOMAINS.some(d => host === d || host.endsWith('.' + d)) ? parsed.href : null;
     };
-    const isLikelyFoodStore = (shop) => /supermarket|grocery|convenience|chemist|pharmacy|wholesale|department|bakery|deli|market|food/i.test(String(shop.type || ''))
-      || /market|mart|deli|farm|food|grocer|pharmacy|drug|bakery|bagel|cafe|coffee|dairy|bodega/i.test(String(shop.name || ''));
+    const isLikelyFoodStore = (shop) => /supermarket|grocery|convenience|chemist|pharmacy|wholesale|department|variety|discount|fuel|gas|bakery|deli|market|food/i.test(String(shop.type || ''))
+      || /market|mart|deli|farm|food|grocer|pharmacy|drug|bakery|bagel|cafe|coffee|dairy|bodega|dollar|trader|7-eleven|7 eleven|7\/11|\bbp\b|shell|mobil|exxon|sunoco|wawa|cumberland/i.test(String(shop.name || ''));
     const storeMentioned = (entry, shopName) => {
       const hay = normalize(`${entry.title || ''} ${entry.url || entry.link || ''} ${entry.content || entry.snippet || ''}`);
       const tokens = normalize(shopName).split(' ').filter(t => t.length >= 3);
@@ -775,8 +778,8 @@ export function createPriceFinder({
         if (offersByStore[index].length > 0) return;
         const normName = canonicalStoreKey(shop.name);
         if (!normName || ONLINE_ONLY_NAMES.has(normName)) return;
-        if (!isLikelyFoodStore(shop)) return;
         const isKnownChain = ALL_CONCENTRATED_CHAINS.some(([key]) => normName.includes(key));
+        if (!isKnownChain && !isLikelyFoodStore(shop)) return;
         if (!groups.has(normName)) groups.set(normName, { name: shop.name, normName, isKnownChain, indexes: [] });
         groups.get(normName).indexes.push(index);
       });
@@ -789,7 +792,7 @@ export function createPriceFinder({
       const targets = collectUnmatchedLocal(12);
       await Promise.allSettled(targets.map(async ({ name, normName, indexes }) => {
         const tvKey = `${itemKey}|delivery-tv:${normName}`;
-        const q = `"${name}" ${item} price`;
+        const q = `site:instacart.com "${name}" ${item} price OR "${name}" ${item} price`;
         try {
           const result = await (bypassCache
             ? (async () => { try { return { data: await tavilySearch(item, tavily, { includeDomains: DELIVERY_DOMAINS, query: q }) }; } catch (error) { return { error }; } })()
