@@ -179,3 +179,16 @@ html[data-color-scheme=dark] .ss-off-table th, html[data-color-scheme=dark] .ss-
 .discovery-sweet > .ss-off-trigger { position: absolute; right: 40px; bottom: 4px; z-index: 2; }
 .discovery-sweet > .discovery-heart:not(.ss-off-trigger) { right: 6px; bottom: 4px; z-index: 2; }
 .discovery-picture img { width: 100%; height: 100%; object-fit: contain; background: #fff; padding: 4px; border-radius: inherit; }
+
+/* sweet-spot-nutrition-off-card */
+.ss-off-inline-card { margin-top: 16px; padding-top: 14px; border-top: 1px solid #ead8df; }
+.ss-off-inline-title { margin: 2px 0 4px; font-size: 17px; color: #53314f; }
+.ss-off-snap-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; margin: 12px 0; }
+.ss-off-snap-item { padding: 8px 10px; border-radius: 10px; background: #fff8fb; border: 1px solid #ead8df; display: flex; flex-direction: column; gap: 2px; }
+.ss-off-snap-label { font-size: 11px; color: #78637a; }
+.ss-off-snap-val { font-size: 14px; font-variant-numeric: tabular-nums; color: #53314f; }
+html[data-theme=modern] .ss-off-inline-card, html[data-theme=modern] .ss-off-snap-item { border-color: #dce6df; }
+html[data-color-scheme=dark] .ss-off-inline-card { border-color: rgba(255,255,255,0.14); }
+html[data-color-scheme=dark] .ss-off-inline-title, html[data-color-scheme=dark] .ss-off-snap-val { color: #f3e2ef; }
+html[data-color-scheme=dark] .ss-off-snap-item { background: #3f2d42; border-color: #6b4e68; }
+html[data-color-scheme=dark] .ss-off-snap-label { color: #d8c2d4; }
