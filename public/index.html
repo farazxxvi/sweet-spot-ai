@@ -9,15 +9,15 @@
   <link rel="icon" type="image/svg+xml" href="./logo.svg">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
   <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./modern.css?v=20261224-20">
+  <link rel="stylesheet" href="./modern.css?v=20261224-21">
   <link rel="stylesheet" href="./discovery.css?v=20261224-3">
   <script src="./theme.js?v=20261220-4" defer></script>
   <script src="./config.js" defer></script>
-  <script src="./app.js?v=20261224-20" defer></script>
-  <script src="./discovery.js?v=20261224-20" defer></script>
+  <script src="./app.js?v=20261224-21" defer></script>
+  <script src="./discovery.js?v=20261224-21" defer></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
-  <script src="./nearby.js?v=20261224-20" defer></script>
-  <script src="./nutrition-ui.js?v=20261224-20" defer></script>
+  <script src="./nearby.js?v=20261224-21" defer></script>
+  <script src="./nutrition-ui.js?v=20261224-21" defer></script>
   <script src="./presentation.js" defer></script>
 <script defer src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
   <link rel="manifest" href="./manifest.webmanifest" />
@@ -28,6 +28,10 @@
   <link rel="apple-touch-icon" href="./icon-192.png" />
 </head>
 <body>
+  <div id="ss-install-bar" class="ss-install-bar">
+    <button type="button" id="ss-install-btn" class="ss-install-btn">Download the app</button>
+  </div>
+
   <header class="site-header">
     <a class="brand" href="#top" aria-label="Sweet Spot home"><img src="./logo.svg" width="36" height="36" alt=""><span>Sweet Spot</span></a>
     <nav aria-label="Main navigation"><a href="#search">Find a treat</a><a href="#nutrition">Nutrition</a><a href="#presentation">Our story</a><button id="dark-toggle" class="theme-toggle" type="button" aria-pressed="false">Dark mode</button><button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false">New look</button></nav>
@@ -80,6 +84,49 @@
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       });
     }
+  </script>
+  <script>
+    (() => {
+      const btn = document.getElementById('ss-install-btn');
+      const bar = document.getElementById('ss-install-bar');
+      if (!btn || !bar) return;
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      if (isStandalone) { bar.style.display = 'none'; return; }
+
+      let deferredPrompt = null;
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+      });
+      window.addEventListener('appinstalled', () => {
+        deferredPrompt = null;
+        bar.style.display = 'none';
+      });
+
+      function showTip(msg) {
+        const old = document.querySelector('.ss-install-tip');
+        if (old) old.remove();
+        const tip = document.createElement('div');
+        tip.className = 'ss-install-tip';
+        tip.innerHTML = '<div>' + msg + '</div><button type="button">Got it</button>';
+        tip.querySelector('button').addEventListener('click', () => tip.remove());
+        document.body.appendChild(tip);
+      }
+
+      btn.addEventListener('click', async () => {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          const res = await deferredPrompt.userChoice;
+          deferredPrompt = null;
+          if (res && res.outcome === 'accepted') bar.style.display = 'none';
+          return;
+        }
+        const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+        showTip(isIOS
+          ? 'On iPhone/iPad: tap the <strong>Share</strong> button in Safari, then choose <strong>Add to Home Screen</strong>.'
+          : 'Open your browser menu (<strong>⋮</strong> or <strong>⋯</strong>) and tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.');
+      });
+    })();
   </script>
 </body>
 </html>
