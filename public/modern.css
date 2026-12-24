@@ -292,3 +292,6 @@ html[data-color-scheme=dark] .ss-off-snap-label { color: #d8c2d4; }
 .ss-off-match-note {
   margin: 4px 0 8px; font-size: 12px; opacity: .82; font-style: italic;
 }
+
+/* SS_OFF_BARCODE_SVG */
+.ss-off-barcode-svg { display: block; max-width: 220px; width: 100%; height: auto; margin: 6px 0 8px; padding: 6px 8px; background: #fff; border-radius: 8px; border: 1px solid rgba(128,128,140,.22); }

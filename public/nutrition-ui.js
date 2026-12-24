@@ -433,6 +433,16 @@
       var rbtn = body.querySelector('[data-ss-retry]');
       if (rbtn) rbtn.addEventListener('click', function () { window.openProductInfo(queryName, bcArg || ''); });
       bindActions(body);
+    /* SS_DRAW_BARCODES */
+    if (typeof window.JsBarcode === 'function') {
+      body.querySelectorAll('svg[data-ss-barcode]').forEach(function (svg) {
+        var code = String(svg.getAttribute('data-ss-barcode') || '').replace(/\D/g, '');
+        if (!code) { svg.remove(); return; }
+        var fmt = code.length === 13 ? 'EAN13' : code.length === 12 ? 'UPC' : code.length === 8 ? 'EAN8' : 'CODE128';
+        try { window.JsBarcode(svg, code, { format: fmt, width: 2, height: 48, displayValue: true, fontSize: 12, margin: 4, background: '#ffffff', lineColor: '#111827' }); }
+        catch (e) { try { window.JsBarcode(svg, code, { format: 'CODE128', width: 2, height: 48, displayValue: true, fontSize: 12, margin: 4, background: '#ffffff', lineColor: '#111827' }); } catch (e2) { svg.remove(); } }
+      });
+    }
       return;
     }
 
@@ -483,7 +493,7 @@
       '<div class="ss-off-meta">' +
         '<h3 class="ss-off-title">' + esc(name) + '</h3>' +
         (p.brands || p.quantity ? '<div class="ss-off-sub">' + esc([p.brands, p.quantity].filter(Boolean).join(' · ')) + '</div>' : '') +
-        (barcode ? '<div class="ss-off-barcode">Barcode: <code>' + esc(barcode) + '</code> <button type="button" class="ss-off-copy" data-ss-copy="' + esc(barcode) + '">Copy</button></div>' : '') +
+        (barcode ? '<div class="ss-off-barcode">Barcode: <code>' + esc(barcode) + '</code> <button type="button" class="ss-off-copy" data-ss-copy="' + esc(barcode) + '">Copy</button><svg class="ss-off-barcode-svg" data-ss-barcode="' + esc(barcode) + '"></svg></div>' : '') +
         (scores.length ? '<div class="ss-off-badges">' + scores.join('') + '</div>' : '') +
         (diet.length ? '<div class="ss-off-badges">' + diet.join('') + '</div>' : '') +
       '</div></div>';
