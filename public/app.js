@@ -214,7 +214,30 @@ renderHistory();
       card.className = 'nearby-card';
 
       const title = document.createElement('h4');
-      title.textContent = store.name;
+      title.className = 'ss-card-title-row';
+      const logoWrap = document.createElement('span');
+      logoWrap.className = 'ss-chain-logo-wrap';
+      const logoFb = document.createElement('span');
+      logoFb.className = 'ss-chain-logo-fallback';
+      logoFb.textContent = store.name.charAt(0).toUpperCase();
+      logoFb.setAttribute('aria-hidden', 'true');
+      logoWrap.append(logoFb);
+      try {
+        const host = new URL(store.website).hostname.replace(/^www\./, '');
+        const img = document.createElement('img');
+        img.className = 'ss-chain-logo';
+        img.alt = '';
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        let tried = false;
+        img.addEventListener('error', () => {
+          if (!tried) { tried = true; img.src = `https://icons.duckduckgo.com/ip3/${encodeURIComponent(host)}.ico`; }
+          else img.remove();
+        });
+        img.src = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`;
+        logoWrap.append(img);
+      } catch {}
+      title.append(logoWrap, document.createTextNode(store.name));
       const meta = document.createElement('p');
       meta.textContent = 'Online retailer';
 

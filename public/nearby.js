@@ -28,6 +28,57 @@
     return shop.type === 'supermarket' || chains.some(chain => name === chain || name.startsWith(chain + ' '));
   }
 
+
+  const SS_LOGO_DOMAINS = [
+    ['walmart', 'walmart.com'], ['target', 'target.com'], ['costco', 'costco.com'],
+    ['sam s club', 'samsclub.com'], ['sams club', 'samsclub.com'], ['samsclub', 'samsclub.com'],
+    ['whole foods', 'wholefoodsmarket.com'], ['trader joe', 'traderjoes.com'],
+    ['shoprite', 'shoprite.com'], ['stop and shop', 'stopandshop.com'], ['stop shop', 'stopandshop.com'],
+    ['aldi', 'aldi.us'], ['lidl', 'lidl.com'], ['bjs', 'bjs.com'], ['wegmans', 'wegmans.com'],
+    ['cvs', 'cvs.com'], ['walgreens', 'walgreens.com'],
+    ['meat farms', 'instacart.com'], ['giunta', 'instacart.com'],
+    ['uncle giuseppe', 'uncleg.com'], ['uncleg', 'uncleg.com'],
+    ['7 eleven', '7-eleven.com'], ['7eleven', '7-eleven.com'], ['7 11', '7-eleven.com'],
+    ['speedway', 'speedway.com'], ['family dollar', 'familydollar.com'],
+    ['dollar tree', 'dollartree.com'], ['dollar general', 'dollargeneral.com'],
+    ['h mart', 'hmart.com'], ['king kullen', 'kingkullen.com'], ['acme', 'acmemarkets.com'],
+    ['publix', 'publix.com'], ['safeway', 'safeway.com'], ['amazon', 'amazon.com'],
+    ['ebay', 'ebay.com'], ['uber eats', 'ubereats.com'], ['ubereats', 'ubereats.com']
+  ];
+  function ssLogoEl(name, website) {
+    const raw = String(name || '').trim();
+    const norm = raw.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const hit = SS_LOGO_DOMAINS.find(([k]) => norm.includes(k));
+    let domain = hit ? hit[1] : '';
+    if (!domain && website) { try { domain = new URL(website).hostname.replace(/^www\./, ''); } catch {} }
+    const wrap = document.createElement('span');
+    wrap.className = 'ss-chain-logo-wrap';
+    const fb = document.createElement('span');
+    fb.className = 'ss-chain-logo-fallback';
+    fb.textContent = (raw || '?').charAt(0).toUpperCase();
+    fb.setAttribute('aria-hidden', 'true');
+    wrap.append(fb);
+    if (domain) {
+      const img = document.createElement('img');
+      img.className = 'ss-chain-logo';
+      img.alt = '';
+      img.loading = 'lazy';
+      img.referrerPolicy = 'no-referrer';
+      let triedFallback = false;
+      img.addEventListener('error', () => {
+        if (!triedFallback) {
+          triedFallback = true;
+          img.src = `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`;
+        } else {
+          img.remove();
+        }
+      });
+      img.src = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;
+      wrap.append(img);
+    }
+    return wrap;
+  }
+
   function compareShops(a, b) {
     return Number(b.hasPrice) - Number(a.hasPrice)
       || (a.hasPrice && b.hasPrice ? (a.price - b.price) : Number(majorShop(b.shop)) - Number(majorShop(a.shop)))
@@ -235,7 +286,8 @@
       const card = document.createElement('article');
       card.className = 'nearby-card';
       const heading = document.createElement('h4');
-      heading.textContent = shop.name;
+      heading.className = 'ss-card-title-row';
+      heading.append(ssLogoEl(shop.name, shop.website), document.createTextNode(shop.name));
       const detail = document.createElement('p');
       detail.textContent = `${shop.distance.toFixed(1)} mi away · ${shop.type}`;
       const price = document.createElement('p');
