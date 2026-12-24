@@ -362,3 +362,75 @@ renderHistory();
     }
   });
 })();
+
+/* sweet-spot-credits-footer */
+(() => {
+  let lastCreditsFetch = 0;
+
+  function ensureFooter() {
+    let footer = document.getElementById('ss-credits-footer');
+    if (footer) return footer;
+    footer = document.createElement('footer');
+    footer.id = 'ss-credits-footer';
+    footer.className = 'ss-credits-footer';
+    footer.setAttribute('aria-label', 'API credit status');
+    const main = document.querySelector('main');
+    if (main && main.parentNode) {
+      main.insertAdjacentElement('afterend', footer);
+    } else {
+      document.body.append(footer);
+    }
+    return footer;
+  }
+
+  function formatChipText(item) {
+    if (item.status === 'unconfigured') return `${item.label}: off`;
+    if (item.status === 'cooldown') {
+      const rem = item.remaining != null ? (item.unit === 'usd' ? `$${Number(item.remaining).toFixed(2)}` : `${Number(item.remaining).toLocaleString()} left`) : 'paused';
+      return `${item.label}: ${rem} · ${item.cooldownMinutes}m cooldown`;
+    }
+    if (item.source === 'live' && item.remaining != null) {
+      if (item.unit === 'usd') return `${item.label}: $${Number(item.remaining).toFixed(2)} bal`;
+      const lim = item.limit != null ? `/${Number(item.limit).toLocaleString()}` : '';
+      return `${item.label}: ${Number(item.remaining).toLocaleString()}${lim} left`;
+    }
+    return `${item.label}: ${Number(item.used || 0).toLocaleString()} used (session)`;
+  }
+
+  function renderCredits(payload) {
+    const footer = ensureFooter();
+    footer.replaceChildren();
+    const label = document.createElement('span');
+    label.className = 'ss-credits-label';
+    label.textContent = 'API credits';
+    footer.append(label);
+    const list = Array.isArray(payload?.providers) ? payload.providers : [];
+    for (const item of list) {
+      const chip = document.createElement('span');
+      chip.className = `ss-credit-chip ss-credit-${item.status || 'ok'}`;
+      chip.title = item.source === 'live' ? 'Live balance from provider API (cached 5 min)' : item.source === 'session' ? 'In-memory count since last server restart' : 'No API key configured';
+      chip.textContent = formatChipText(item);
+      footer.append(chip);
+    }
+  }
+
+  function refreshCredits(force = false) {
+    const nowMs = Date.now();
+    if (!force && nowMs - lastCreditsFetch < 30000) return;
+    lastCreditsFetch = nowMs;
+    const base = (window.SWEET_TREAT_API_BASE || '').trim().replace(/\/$/, '');
+    fetch(`${base}/api/credits`)
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then(renderCredits)
+      .catch(() => {});
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => refreshCredits(true));
+  } else {
+    refreshCredits(true);
+  }
+  document.addEventListener('submit', () => {
+    setTimeout(() => refreshCredits(false), 3500);
+  });
+})();

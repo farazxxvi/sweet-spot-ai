@@ -64,13 +64,130 @@ export function createApp({ lookup = async ({ store, item, zip }) => (await defa
     if (origin && origin !== ownOrigin && origin !== frontendOrigin) return res.status(403).json({ error: 'This site is not allowed to use the price service.' });
     if (origin) res.set('Access-Control-Allow-Origin', origin);
     if (req.method === 'OPTIONS') {
-      res.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
       res.set('Access-Control-Allow-Headers', 'Content-Type');
       return res.sendStatus(204);
     }
     next();
   });
   app.get('/api/health', (req, res) => res.json({ ok: true }));
+
+  const CREDITS_TTL_MS = 5 * 60 * 1000;
+  let creditsCache = { at: 0, payload: null };
+
+  async function fetchJsonSafe(url, headers = {}) {
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(5000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  async function loadCreditsPayload() {
+    const stats = typeof searchPrices.getStats === 'function' ? searchPrices.getStats() : {};
+    const readStats = (name) => stats[name] || { usedThisBoot: 0, cooldownMinutes: 0 };
+    const mk = (provider, label, configured, partial = {}) => {
+      const st = readStats(provider);
+      const cooldownMinutes = Number(st.cooldownMinutes || 0);
+      const base = {
+        provider,
+        label,
+        remaining: null,
+        limit: null,
+        used: Number(st.usedThisBoot || 0),
+        unit: 'credits',
+        status: !configured ? 'unconfigured' : (cooldownMinutes > 0 ? 'cooldown' : 'ok'),
+        cooldownMinutes,
+        source: configured ? 'session' : 'none'
+      };
+      return { ...base, ...partial, cooldownMinutes, status: !configured ? 'unconfigured' : (cooldownMinutes > 0 ? 'cooldown' : (partial.status || 'ok')) };
+    };
+
+    const tvKey = (process.env.TAVILY_API_KEY || '').trim();
+    const hdKey = (process.env.HASDATA_API_KEY || '').trim();
+    const bdKey = (process.env.BRIGHTDATA_API_KEY || '').trim();
+    const spKey = (process.env.SERPAPI_API_KEY || '').trim();
+
+    const tasks = [
+      (async () => {
+        if (!tvKey) return mk('tavily', 'Tavily', false);
+        try {
+          const d = await fetchJsonSafe('https://api.tavily.com/usage', { Authorization: `Bearer ${tvKey}` });
+          const limit = Number(d?.key?.limit ?? d?.account?.plan_limit);
+          const used = Number(d?.key?.usage ?? d?.account?.plan_usage);
+          if (Number.isFinite(limit) && Number.isFinite(used)) {
+            return mk('tavily', 'Tavily', true, { remaining: Math.max(0, limit - used), limit, used, source: 'live' });
+          }
+        } catch {}
+        return mk('tavily', 'Tavily', true);
+      })(),
+      (async () => {
+        if (!hdKey) return mk('hasdata', 'HasData', false);
+        try {
+          const d = await fetchJsonSafe('https://api.hasdata.com/user/me/usage', { 'x-api-key': hdKey });
+          const limit = Number(d?.creditsLimit ?? d?.limit ?? d?.totalCredits ?? d?.monthlyLimit);
+          const remRaw = d?.availableCredits ?? d?.creditsLeft ?? d?.remaining ?? d?.credits_left;
+          const usedRaw = d?.usedCredits ?? d?.used ?? d?.creditsUsed;
+          const remaining = remRaw != null && Number.isFinite(Number(remRaw)) ? Math.max(0, Number(remRaw))
+            : (Number.isFinite(limit) && usedRaw != null && Number.isFinite(Number(usedRaw)) ? Math.max(0, limit - Number(usedRaw)) : null);
+          const used = usedRaw != null && Number.isFinite(Number(usedRaw)) ? Number(usedRaw)
+            : (Number.isFinite(limit) && remaining != null ? Math.max(0, limit - remaining) : readStats('hasdata').usedThisBoot);
+          if (remaining != null) {
+            return mk('hasdata', 'HasData', true, { remaining, limit: Number.isFinite(limit) ? limit : null, used, source: 'live' });
+          }
+        } catch {}
+        return mk('hasdata', 'HasData', true);
+      })(),
+      (async () => {
+        if (!bdKey) return mk('brightdata', 'Bright Data', false);
+        try {
+          const ft = await fetchJsonSafe('https://api.brightdata.com/trials/free_tier', { Authorization: `Bearer ${bdKey}` });
+          const rem = Number(ft?.left ?? ft?.remaining ?? ft?.free_tier_left);
+          const lim = Number(ft?.included ?? ft?.limit ?? ft?.total);
+          const used = Number(ft?.used ?? (Number.isFinite(lim) && Number.isFinite(rem) ? lim - rem : NaN));
+          if (Number.isFinite(rem)) {
+            return mk('brightdata', 'Bright Data', true, { remaining: Math.max(0, rem), limit: Number.isFinite(lim) ? lim : null, used: Number.isFinite(used) ? used : readStats('brightdata').usedThisBoot, source: 'live' });
+          }
+        } catch {}
+        try {
+          const bal = await fetchJsonSafe('https://api.brightdata.com/customer/balance', { Authorization: `Bearer ${bdKey}` });
+          const usd = Number(bal?.balance ?? 0) + Number(bal?.credit ?? 0);
+          if (Number.isFinite(usd)) {
+            return mk('brightdata', 'Bright Data', true, { remaining: Number(usd.toFixed(2)), limit: null, used: Number(bal?.pending_costs ?? readStats('brightdata').usedThisBoot), unit: 'usd', source: 'live' });
+          }
+        } catch {}
+        return mk('brightdata', 'Bright Data', true);
+      })(),
+      (async () => {
+        if (!spKey) return mk('serpapi', 'SerpApi', false);
+        try {
+          const d = await fetchJsonSafe(`https://serpapi.com/account.json?api_key=${encodeURIComponent(spKey)}`);
+          const remaining = Number(d?.total_searches_left);
+          const limit = Number(d?.searches_per_month);
+          const used = Number(d?.this_month_usage);
+          if (Number.isFinite(remaining)) {
+            return mk('serpapi', 'SerpApi', true, { remaining: Math.max(0, remaining), limit: Number.isFinite(limit) ? limit : null, used: Number.isFinite(used) ? used : readStats('serpapi').usedThisBoot, source: 'live' });
+          }
+        } catch {}
+        return mk('serpapi', 'SerpApi', true);
+      })()
+    ];
+
+    const providers = await Promise.all(tasks);
+    return { updatedAt: new Date().toISOString(), providers };
+  }
+
+  app.get('/api/credits', async (req, res) => {
+    const t = now();
+    if (creditsCache.payload && t - creditsCache.at < CREDITS_TTL_MS) {
+      return res.json(creditsCache.payload);
+    }
+    try {
+      const payload = await loadCreditsPayload();
+      creditsCache = { at: now(), payload };
+      return res.json(payload);
+    } catch {
+      return res.status(502).json({ error: 'Could not load provider credit status.' });
+    }
+  });
   app.use(express.json({ limit: '16kb' }));
   app.use(express.static(path.join(ROOT, 'public')));
   app.post('/api/check-availability', async (req, res) => {

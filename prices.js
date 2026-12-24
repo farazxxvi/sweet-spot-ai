@@ -333,8 +333,12 @@ export function createPriceFinder({
   const getHasData = sharedCache(SERP_CACHE_TTL_MS, now, providerResultTtl);
   const getBrightData = sharedCache(SERP_CACHE_TTL_MS, now, providerResultTtl);
   const providerCooldownUntil = new Map();
+  const providerCalls = new Map();
   const isCoolingDown = name => now() < (providerCooldownUntil.get(name) || 0);
-  const clearCooldown = name => { providerCooldownUntil.delete(name); };
+  const clearCooldown = name => {
+    providerCooldownUntil.delete(name);
+    providerCalls.set(name, (providerCalls.get(name) || 0) + 1);
+  };
   const tripCooldown = (name, error) => {
     const status = Number(error?.status || 0);
     const msg = String(error?.message || '');
@@ -558,7 +562,7 @@ export function createPriceFinder({
     return data.product_results || {};
   }
 
-  return async ({ item, stores, zip = '', availabilityOnly = false, bypassCache = false }) => {
+  const lookup = async ({ item, stores, zip = '', availabilityOnly = false, bypassCache = false }) => {
     const serp = serpKey(), hasData = hasDataKey(), brightData = brightDataKey(), zone = brightDataZone();
     const tavily = availabilityOnly ? '' : tavilyKey();
     if (!serp && !hasData && !brightData && !tavily) throw Object.assign(new Error('Price service is not configured.'), { status: 503 });
@@ -760,11 +764,16 @@ export function createPriceFinder({
       const tokens = normalize(shopName).split(' ').filter(t => t.length >= 3);
       return tokens.length > 0 && tokens.every(t => hay.includes(t));
     };
+    const canonicalStoreKey = (name) => {
+      const n = normalize(name);
+      if (n.includes('meat farms') || n.includes('giunta')) return 'meat farms';
+      return n;
+    };
     const collectUnmatchedLocal = (maxStores) => {
       const groups = new Map();
       stores.forEach((shop, index) => {
         if (offersByStore[index].length > 0) return;
-        const normName = normalize(shop.name);
+        const normName = canonicalStoreKey(shop.name);
         if (!normName || ONLINE_ONLY_NAMES.has(normName)) return;
         if (!isLikelyFoodStore(shop)) return;
         const isKnownChain = ALL_CONCENTRATED_CHAINS.some(([key]) => normName.includes(key));
@@ -1108,4 +1117,16 @@ export function createPriceFinder({
 
     return stores.map((shop, index) => summarizeStoreOffers(shop, item, offersByStore[index], { maxItems: maxStoreItems }));
   };
+  lookup.getStats = () => {
+    const out = {};
+    for (const name of ['tavily', 'hasdata', 'brightdata', 'serpapi']) {
+      const remMs = Math.max(0, (providerCooldownUntil.get(name) || 0) - now());
+      out[name] = {
+        usedThisBoot: providerCalls.get(name) || 0,
+        cooldownMinutes: remMs > 0 ? Math.ceil(remMs / 60000) : 0
+      };
+    }
+    return out;
+  };
+  return lookup;
 }
