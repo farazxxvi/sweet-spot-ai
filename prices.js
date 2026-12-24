@@ -417,6 +417,7 @@ export function createPriceFinder({
     ['seven eleven', '7now.com'],
     ['meat farms', 'giuntas.instacart.com'],
     ['giunta', 'giuntas.instacart.com'],
+    ['guinta', 'giuntas.instacart.com'],
     ['uncle giuseppe', 'order.uncleg.com'],
     ['uncleg', 'order.uncleg.com'],
     ['family dollar', 'familydollar.com'],
@@ -787,7 +788,7 @@ export function createPriceFinder({
     };
     const canonicalStoreKey = (name) => {
       const n = normalize(name);
-      if (n.includes('meat farms') || n.includes('giunta')) return 'meat farms';
+      if (n.includes('meat farms') || n.includes('giunta') || n.includes('guinta')) return 'meat farms';
       return n;
     };
     const collectUnmatchedLocal = (maxStores) => {

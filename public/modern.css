@@ -174,3 +174,8 @@ html[data-color-scheme=dark] .ss-chain-branches { border-color: rgba(255,255,255
 html[data-color-scheme=dark] .ss-off-card { background: #2f2133; color: #f4e6f1; }
 html[data-color-scheme=dark] .ss-off-code, html[data-color-scheme=dark] .ss-tag-muted { background: #46324b; color: #ebd8e6; }
 html[data-color-scheme=dark] .ss-off-table th, html[data-color-scheme=dark] .ss-off-table td { border-color: rgba(255,255,255,0.14); }
+
+/* sweet-spot-unstack-info-btn */
+.discovery-sweet > .ss-off-trigger { position: absolute; right: 40px; bottom: 4px; z-index: 2; }
+.discovery-sweet > .discovery-heart:not(.ss-off-trigger) { right: 6px; bottom: 4px; z-index: 2; }
+.discovery-picture img { width: 100%; height: 100%; object-fit: contain; background: #fff; padding: 4px; border-radius: inherit; }

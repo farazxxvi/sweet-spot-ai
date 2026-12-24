@@ -96,18 +96,131 @@
     return savedOnlineSection;
   }
 
+  const SS_CANONICAL_CHAINS = [
+    ['aldi', 'ALDI', 'aldi.us'],
+    ['meat farms', "Giunta's Meat Farms", 'instacart.com'],
+    ['giunta', "Giunta's Meat Farms", 'instacart.com'],
+    ['guinta', "Giunta's Meat Farms", 'instacart.com'],
+    ['stop and shop', 'Stop & Shop', 'stopandshop.com'],
+    ['stop shop', 'Stop & Shop', 'stopandshop.com'],
+    ['shoprite', 'ShopRite', 'shoprite.com'],
+    ['walmart', 'Walmart', 'walmart.com'],
+    ['target', 'Target', 'target.com'],
+    ['costco', 'Costco', 'costco.com'],
+    ['sam s club', "Sam's Club", 'samsclub.com'],
+    ['sams club', "Sam's Club", 'samsclub.com'],
+    ['samsclub', "Sam's Club", 'samsclub.com'],
+    ['whole foods', 'Whole Foods Market', 'wholefoodsmarket.com'],
+    ['trader joe', "Trader Joe's", 'traderjoes.com'],
+    ['cvs', 'CVS Pharmacy', 'cvs.com'],
+    ['walgreens', 'Walgreens', 'walgreens.com'],
+    ['bjs', "BJ's Wholesale", 'bjs.com'],
+    ['wegmans', 'Wegmans', 'wegmans.com'],
+    ['uncle giuseppe', "Uncle Giuseppe's", 'uncleg.com'],
+    ['uncleg', "Uncle Giuseppe's", 'uncleg.com'],
+    ['7 eleven', '7-Eleven', '7-eleven.com'],
+    ['7eleven', '7-Eleven', '7-eleven.com'],
+    ['7 11', '7-Eleven', '7-eleven.com'],
+    ['speedway', 'Speedway', 'speedway.com'],
+    ['family dollar', 'Family Dollar', 'familydollar.com'],
+    ['dollar tree', 'Dollar Tree', 'dollartree.com'],
+    ['dollar general', 'Dollar General', 'dollargeneral.com'],
+    ['king kullen', 'King Kullen', 'kingkullen.com'],
+    ['acme', 'ACME Markets', 'acmemarkets.com'],
+    ['h mart', 'H Mart', 'hmart.com'],
+    ['lidl', 'Lidl', 'lidl.com']
+  ];
+  const ssExpandedChains = new Set();
+
+  function ssChainInfo(shop) {
+    const raw = String(shop?.name || '').trim();
+    const norm = raw.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const hit = SS_CANONICAL_CHAINS.find(([k]) => norm.includes(k));
+    if (hit) return { key: hit[1].toLowerCase(), label: hit[1], domain: hit[2] };
+    return { key: norm || raw.toLowerCase(), label: raw, domain: '' };
+  }
+
   function reorderShops() {
-    const sorted = [...shopCards].sort(compareShops);
     const onlineSection = getOnlineSection();
+    const groupsMap = new Map();
+    for (const item of shopCards) {
+      const info = ssChainInfo(item.shop);
+      if (!groupsMap.has(info.key)) groupsMap.set(info.key, { info, entries: [] });
+      groupsMap.get(info.key).entries.push(item);
+    }
+    const groups = [...groupsMap.values()].map(g => {
+      g.entries.sort((a, b) => Number(b.hasPrice) - Number(a.hasPrice) || (a.hasPrice && b.hasPrice ? a.price - b.price : 0) || a.shop.distance - b.shop.distance);
+      const priced = g.entries.filter(e => e.hasPrice && Number.isFinite(e.price));
+      const hasPrice = priced.length > 0;
+      const minPrice = hasPrice ? Math.min(...priced.map(e => e.price)) : Infinity;
+      const maxPrice = hasPrice ? Math.max(...priced.map(e => e.maxPrice ?? e.price)) : -Infinity;
+      const closest = Math.min(...g.entries.map(e => e.shop.distance));
+      return { ...g, hasPrice, minPrice, maxPrice, closest };
+    }).sort((a, b) =>
+      Number(b.hasPrice) - Number(a.hasPrice)
+      || (a.hasPrice && b.hasPrice ? a.minPrice - b.minPrice : 0)
+      || a.closest - b.closest
+      || a.info.label.localeCompare(b.info.label)
+    );
+
+    const frag = document.createDocumentFragment();
     let placedOnline = false;
-    for (const item of sorted) {
-      if (onlineSection && !placedOnline && !item.hasPrice) {
-        list.append(onlineSection);
+    for (const g of groups) {
+      if (onlineSection && !placedOnline && !g.hasPrice) {
+        frag.append(onlineSection);
         placedOnline = true;
       }
-      list.append(item.card);
+      if (g.entries.length === 1) {
+        frag.append(g.entries[0].card);
+      } else {
+        const wrap = document.createElement('article');
+        wrap.className = 'nearby-card ss-chain-group';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ss-chain-toggle';
+        const isOpen = ssExpandedChains.has(g.info.key);
+        btn.setAttribute('aria-expanded', String(isOpen));
+
+        const mainRow = document.createElement('span');
+        mainRow.className = 'ss-chain-header-main';
+        if (typeof ssLogoEl === 'function') mainRow.append(ssLogoEl(g.info.label, g.entries[0].shop.website));
+        const nameEl = document.createElement('span');
+        nameEl.className = 'ss-chain-name';
+        nameEl.textContent = g.info.label;
+        const badge = document.createElement('span');
+        badge.className = 'ss-chain-count';
+        badge.textContent = `${g.entries.length} branches`;
+        mainRow.append(nameEl, badge);
+
+        const sumEl = document.createElement('span');
+        sumEl.className = 'ss-chain-summary';
+        sumEl.textContent = g.hasPrice
+          ? (g.maxPrice > g.minPrice ? `$${g.minPrice.toFixed(2)} – $${g.maxPrice.toFixed(2)}` : `$${g.minPrice.toFixed(2)}`)
+          : 'No direct price found';
+
+        const metaEl = document.createElement('span');
+        metaEl.className = 'ss-chain-meta';
+        metaEl.textContent = `Closest ${g.closest.toFixed(1)} mi · ${isOpen ? 'Hide branches ▴' : 'Show branches ▾'}`;
+        btn.append(mainRow, sumEl, metaEl);
+
+        const box = document.createElement('div');
+        box.className = 'ss-chain-branches';
+        box.hidden = !isOpen;
+        for (const e of g.entries) box.append(e.card);
+
+        btn.addEventListener('click', () => {
+          const openNow = box.hidden;
+          box.hidden = !openNow;
+          if (openNow) ssExpandedChains.add(g.info.key); else ssExpandedChains.delete(g.info.key);
+          btn.setAttribute('aria-expanded', String(openNow));
+          metaEl.textContent = `Closest ${g.closest.toFixed(1)} mi · ${openNow ? 'Hide branches ▴' : 'Show branches ▾'}`;
+        });
+        wrap.append(btn, box);
+        frag.append(wrap);
+      }
     }
-    if (onlineSection && !placedOnline) list.append(onlineSection);
+    if (onlineSection && !placedOnline) frag.append(onlineSection);
+    list.replaceChildren(frag);
   }
   window.reorderNearbyShops = reorderShops;
 
