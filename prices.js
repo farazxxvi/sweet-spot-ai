@@ -62,6 +62,18 @@ function directUrl(value, shop) {
   if (url.pathname.length < 5 || /^\/(?:search|s|q|c|category|categories|collections?)(?:\/|$)/i.test(url.pathname) || /(?:-reviews|\/reviews)\/?$/i.test(url.pathname)) return null;
   return url.href;
 }
+
+function matchedDomainUrl(value, domain) {
+  let url = urlOf(value);
+  if (!url) return null;
+  if ((url.hostname === 'google.com' || url.hostname === 'www.google.com') && url.pathname === '/url') {
+    url = urlOf(url.searchParams.get('url') || url.searchParams.get('q'));
+  }
+  const target = String(domain || '').toLowerCase();
+  if (!url || !target || !(url.hostname === target || url.hostname.endsWith(`.${target}`))) return null;
+  if (url.pathname.length < 5 || /^\/(?:search|s|q|c|category|categories|collections?)(?:\/|$)/i.test(url.pathname) || /(?:-reviews|\/reviews)\/?$/i.test(url.pathname)) return null;
+  return url.href;
+}
 function sameSeller(source, shop) {
   const sourceName = normalize(source), shopName = normalize(shop.name);
   if (!sourceName || !shopName) return false;
@@ -142,11 +154,11 @@ function priceFromSnippet(result, item) {
   for (const match of matches) {
     const amount = Number(match[1]);
     if (!validPrice(amount)) continue;
-    const before = content.slice(Math.max(0, match.index - 28), match.index).toLowerCase();
-    const after = content.slice(match.index, Math.min(content.length, match.index + 24)).toLowerCase();
+    const before = content.slice(Math.max(0, match.index - 36), match.index).toLowerCase();
+    const after = content.slice(match.index, Math.min(content.length, match.index + 40)).toLowerCase();
     const around = content.slice(Math.max(0, match.index - 120), Math.min(content.length, match.index + 120));
-    if (/\b(?:save|off|coupon|cashback|rebate|minimum|min|over|threshold|fee|shipping|delivery)\s*$/i.test(before)) continue;
-    if (/^\$\s*\d+(?:\.\d{2})?\s*(?:\/\s*(?:oz|lb|ounce|pound|ct|ea)|per\s+(?:oz|lb|ounce|pound)|off\b|back\b|shipping\b|delivery\b|minimum\b)/i.test(after)) continue;
+    if (/(?:\b(?:save|off|coupon|cashback|rebate|minimum|min|over|threshold|fee|shipping|delivery|unit\s+price|price\s+per|cost\s+per)\s*[:\-]?\s*)$/i.test(before)) continue;
+    if (/^\$\s*\d{1,4}(?:\.\d{2})?\s*(?:\/\s*(?:fl\.?\s*oz|fluid\s+ounces?|oz|ounces?|lb|lbs|pounds?|ct|count|ea|each|unit|serving|pack|g|kg|ml|l|liters?|litres?)\b|per\s+(?:fl\.?\s*oz|fluid\s+ounces?|oz|ounces?|lb|lbs|pounds?|ct|count|ea|each|unit|serving|pack|g|kg|ml|l|liters?|litres?)\b|a\s+pound\b|an\s+ounce\b|fl\.?\s*oz\.?\b|cents?\b|¢|off\b|back\b|shipping\b|delivery\b|minimum\b)/i.test(after)) continue;
     if (!matchingItem(around, item) && !matchingItem(result.title || '', item)) continue;
     candidates.push(amount);
   }
@@ -411,7 +423,13 @@ export function createPriceFinder({
     ['dollar tree', 'dollartree.com'],
     ['trader joe', 'traderjoes.com'],
     ['dollar general', 'dollargeneral.com'],
-    ['7 11', '7now.com']
+    ['7 11', '7now.com'],
+    ['sam s club', 'samsclub.com'],
+    ['samsclub', 'samsclub.com'],
+    ['speedway', 'speedway.com'],
+    ['trader joes', 'traderjoes.com'],
+    ['traderjoes', 'traderjoes.com'],
+    ['costco wholesale', 'costco.com']
   ];
 
   async function hasDataSearch(item, key) {
@@ -665,7 +683,7 @@ export function createPriceFinder({
             const shop = stores[index];
             for (const entry of result.data) {
               if (!matchingItem(entry.title, item)) continue;
-              const url = directUrl(entry.url, shop);
+              const url = directUrl(entry.url, shop) || matchedDomainUrl(entry.url, domain);
               const price = priceFromSnippet(entry, item);
               if (url && price) offersByStore[index].push(listed(shop, entry.title, price, url));
             }
@@ -690,7 +708,7 @@ export function createPriceFinder({
             const shop = stores[index];
             for (const entry of result.data) {
               if (!matchingItem(entry.title, item)) continue;
-              const url = directUrl(entry.link, shop) || directUrl(entry.product_link, shop);
+              const url = directUrl(entry.link, shop) || directUrl(entry.product_link, shop) || matchedDomainUrl(entry.link, domain) || matchedDomainUrl(entry.product_link, domain);
               const price = explicitPrice(entry);
               if (price && url) offersByStore[index].push(listed(shop, entry.title, price, url, 'unknown', entry.thumbnail));
             }
@@ -728,7 +746,7 @@ export function createPriceFinder({
             const shop = stores[index];
             for (const entry of result.data) {
               if (!matchingItem(entry.title, item)) continue;
-              const url = directUrl(entry.link, shop) || directUrl(entry.product_link, shop);
+              const url = directUrl(entry.link, shop) || directUrl(entry.product_link, shop) || matchedDomainUrl(entry.link, domain) || matchedDomainUrl(entry.product_link, domain);
               const price = explicitPrice(entry) || priceFromSnippet(entry, item);
               if (price && url) offersByStore[index].push(listed(shop, entry.title, price, url, 'unknown', entry.thumbnail));
             }
@@ -761,7 +779,7 @@ export function createPriceFinder({
       return DELIVERY_DOMAINS.some(d => host === d || host.endsWith('.' + d)) ? parsed.href : null;
     };
     const isLikelyFoodStore = (shop) => /supermarket|grocery|convenience|chemist|pharmacy|wholesale|department|variety|discount|fuel|gas|bakery|deli|market|food/i.test(String(shop.type || ''))
-      || /market|mart|deli|farm|food|grocer|pharmacy|drug|bakery|bagel|cafe|coffee|dairy|bodega|dollar|trader|7-eleven|7 eleven|7\/11|\bbp\b|shell|mobil|exxon|sunoco|wawa|cumberland/i.test(String(shop.name || ''));
+      || /market|mart|deli|farm|food|grocer|pharmacy|drug|bakery|bagel|cafe|coffee|dairy|bodega|dollar|trader|7-eleven|7 eleven|7\/11|\bbp\b|shell|mobil|exxon|sunoco|wawa|cumberland|speedway/i.test(String(shop.name || ''));
     const storeMentioned = (entry, shopName) => {
       const hay = normalize(`${entry.title || ''} ${entry.url || entry.link || ''} ${entry.content || entry.snippet || ''}`);
       const tokens = normalize(shopName).split(' ').filter(t => t.length >= 3);
