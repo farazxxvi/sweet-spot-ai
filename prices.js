@@ -767,14 +767,17 @@ export function createPriceFinder({
         const normName = normalize(shop.name);
         if (!normName || ONLINE_ONLY_NAMES.has(normName)) return;
         if (!isLikelyFoodStore(shop)) return;
-        if (!groups.has(normName)) groups.set(normName, { name: shop.name, normName, indexes: [] });
+        const isKnownChain = ALL_CONCENTRATED_CHAINS.some(([key]) => normName.includes(key));
+        if (!groups.has(normName)) groups.set(normName, { name: shop.name, normName, isKnownChain, indexes: [] });
         groups.get(normName).indexes.push(index);
       });
-      return [...groups.values()].slice(0, maxStores);
+      return [...groups.values()]
+        .sort((a, b) => Number(b.isKnownChain) - Number(a.isKnownChain))
+        .slice(0, maxStores);
     };
 
     if (tavily && !isCoolingDown('tavily')) {
-      const targets = collectUnmatchedLocal(4);
+      const targets = collectUnmatchedLocal(12);
       await Promise.allSettled(targets.map(async ({ name, normName, indexes }) => {
         const tvKey = `${itemKey}|delivery-tv:${normName}`;
         const q = `"${name}" ${item} price`;
@@ -797,7 +800,7 @@ export function createPriceFinder({
     }
 
     if (hasData && !isCoolingDown('hasdata')) {
-      const targets = collectUnmatchedLocal(2);
+      const targets = collectUnmatchedLocal(4);
       await Promise.allSettled(targets.map(async ({ name, normName, indexes }) => {
         const q = `(site:instacart.com OR site:doordash.com OR site:ubereats.com) "${name}" ${item}`;
         const hdKey = `${itemKey}|delivery-hd:${normName}`;
@@ -820,7 +823,7 @@ export function createPriceFinder({
     }
 
     if (brightData && !isCoolingDown('brightdata')) {
-      const targets = collectUnmatchedLocal(2);
+      const targets = collectUnmatchedLocal(4);
       await Promise.allSettled(targets.map(async ({ name, normName, indexes }) => {
         const q = `(site:instacart.com OR site:doordash.com OR site:ubereats.com) "${name}" ${item}`;
         const bdKey = `${itemKey}|delivery-bd:${normName}|zone:${zone}`;
