@@ -141,7 +141,6 @@ renderHistory();
 /* sweet-spot-online-section */
 (() => {
   const ONLINE_STORES = [
-    { name: 'Amazon Fresh', website: 'https://www.amazon.com/alm/storefront?almBrandId=QW1hem9uIEZyZXNo' },
     { name: 'Amazon', website: 'https://www.amazon.com' },
     { name: 'eBay', website: 'https://www.ebay.com' },
     { name: 'Uber Eats', website: 'https://www.ubereats.com' }
@@ -456,4 +455,30 @@ renderHistory();
   document.addEventListener('submit', () => {
     setTimeout(() => refreshCredits(false), 3500);
   });
+})();
+
+/* SS_ONLINE_MERGE_GUARD */
+(function () {
+  function normPrice(p) {
+    var n = typeof p === 'number' ? p : parseFloat(String(p || '').replace(/[^0-9.]/g, ''));
+    return Number.isFinite(n) ? n : null;
+  }
+  window.__ssDropUnitOutliers = function (items) {
+    if (!Array.isArray(items) || items.length < 2) return items || [];
+    var hasReal = items.some(function (it) {
+      var p = normPrice(it && it.price);
+      return p !== null && p >= 0.75;
+    });
+    if (!hasReal) return items;
+    return items.filter(function (it) {
+      var p = normPrice(it && it.price);
+      return p === null || p >= 0.75;
+    });
+  };
+  var mo = new MutationObserver(function () {
+    document.querySelectorAll('.ss-option-name').forEach(function (el) {
+      if (!el.getAttribute('title')) el.setAttribute('title', 'Click for Open Food Facts nutrition & details');
+    });
+  });
+  if (document.body) mo.observe(document.body, { childList: true, subtree: true });
 })();

@@ -827,3 +827,18 @@
     window.findNearbyShops({ preview: true, zip }).catch(() => {});
   });
 })();
+
+/* SS_NEARBY_OUTLIER_GUARD */
+(function () {
+  if (window.__ssNearbyOutlierWrapped) return;
+  window.__ssNearbyOutlierWrapped = true;
+  var orig = window.updateNearbyPrice;
+  if (typeof orig === 'function') {
+    window.updateNearbyPrice = function (store, data) {
+      if (data && Array.isArray(data.items) && typeof window.__ssDropUnitOutliers === 'function') {
+        data = Object.assign({}, data, { items: window.__ssDropUnitOutliers(data.items) });
+      }
+      return orig.call(this, store, data);
+    };
+  }
+})();

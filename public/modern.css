@@ -192,3 +192,66 @@ html[data-color-scheme=dark] .ss-off-inline-card { border-color: rgba(255,255,25
 html[data-color-scheme=dark] .ss-off-inline-title, html[data-color-scheme=dark] .ss-off-snap-val { color: #f3e2ef; }
 html[data-color-scheme=dark] .ss-off-snap-item { background: #3f2d42; border-color: #6b4e68; }
 html[data-color-scheme=dark] .ss-off-snap-label { color: #d8c2d4; }
+
+/* SS_OFF_MODAL_CSS_V2 */
+.discovery-sweet { position: relative !important; }
+.discovery-sweet > button.ss-off-trigger {
+  position: absolute !important;
+  right: 42px !important;
+  left: auto !important;
+  top: auto !important;
+  bottom: 4px !important;
+  z-index: 3 !important;
+}
+.discovery-sweet > button.discovery-heart:not(.ss-off-trigger) {
+  position: absolute !important;
+  right: 6px !important;
+  left: auto !important;
+  top: auto !important;
+  bottom: 4px !important;
+  z-index: 2 !important;
+}
+.ss-option-name { cursor: pointer; text-decoration: underline dotted rgba(120,120,140,.45); text-underline-offset: 2px; }
+.ss-off-modal { display: none; position: fixed; inset: 0; z-index: 9999; align-items: center; justify-content: center; padding: 16px; }
+.ss-off-modal.is-open { display: flex; }
+.ss-off-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.58); backdrop-filter: blur(3px); }
+.ss-off-dialog {
+  position: relative; z-index: 1; width: min(640px, 100%); max-height: 88vh; overflow-y: auto;
+  background: var(--card, #fff); color: var(--text, #111827);
+  border-radius: 16px; padding: 20px; box-shadow: 0 24px 60px rgba(0,0,0,.32);
+  border: 1px solid rgba(128,128,140,.22);
+}
+.ss-off-close {
+  position: sticky; top: 0; float: right; width: 32px; height: 32px; border-radius: 999px;
+  border: 1px solid rgba(128,128,140,.25); background: var(--card, #fff); color: inherit;
+  font-size: 20px; line-height: 1; cursor: pointer;
+}
+.ss-off-head { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.ss-off-hero { width: 112px; height: 112px; object-fit: contain; border-radius: 12px; background: #fff; border: 1px solid rgba(128,128,140,.2); flex-shrink: 0; }
+.ss-off-noimg { display: flex; align-items: center; justify-content: center; font-size: 12px; opacity: .6; }
+.ss-off-meta { flex: 1; min-width: 200px; }
+.ss-off-title { margin: 0 0 4px; font-size: 1.15rem; }
+.ss-off-sub, .ss-off-barcode { font-size: .85rem; opacity: .82; margin-bottom: 6px; }
+.ss-off-copy, .ss-off-search-btn {
+  padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(128,128,140,.35);
+  background: transparent; color: inherit; font-size: .8rem; cursor: pointer;
+}
+.ss-off-search-btn { background: #2563eb; color: #fff; border-color: #2563eb; font-weight: 600; padding: 7px 14px; }
+.ss-off-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ss-off-badge { padding: 2px 8px; border-radius: 999px; font-size: .75rem; font-weight: 600; background: rgba(128,128,140,.16); }
+.ss-off-good { background: #dcfce7; color: #166534; }
+.ss-off-warn { background: #fee2e2; color: #991b1b; }
+.ss-off-ns-a, .ss-off-eco-a { background: #15803d; color: #fff; }
+.ss-off-ns-b, .ss-off-eco-b { background: #65a30d; color: #fff; }
+.ss-off-ns-c, .ss-off-eco-c { background: #ca8a04; color: #fff; }
+.ss-off-ns-d, .ss-off-eco-d { background: #ea580c; color: #fff; }
+.ss-off-ns-e, .ss-off-eco-e { background: #dc2626; color: #fff; }
+.ss-off-sec { margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(128,128,140,.18); font-size: .88rem; }
+.ss-off-sec h4 { margin: 0 0 6px; font-size: .92rem; }
+.ss-off-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+.ss-off-table th, .ss-off-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid rgba(128,128,140,.14); }
+.ss-off-thumbs { display: flex; gap: 10px; flex-wrap: wrap; }
+.ss-off-thumbs a { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: .75rem; color: inherit; text-decoration: none; }
+.ss-off-thumbs img { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; border: 1px solid rgba(128,128,140,.2); }
+.ss-off-actions { margin-top: 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ss-off-ext { font-size: .85rem; }

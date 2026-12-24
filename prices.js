@@ -146,23 +146,25 @@ function explicitPrice(result) {
   return validPrice(amount) ? amount : null;
 }
 
-function priceFromSnippet(result, item) {
-  const content = String(result.content || result.description || result.snippet || '');
-  const matches = [...content.matchAll(/\$\s*(\d{1,4}(?:\.\d{2})?)(?!\d|\.\d)/g)];
-  if (!matches.length) return null;
-  const candidates = [];
-  for (const match of matches) {
-    const amount = Number(match[1]);
-    if (!validPrice(amount)) continue;
-    const before = content.slice(Math.max(0, match.index - 36), match.index).toLowerCase();
-    const after = content.slice(match.index, Math.min(content.length, match.index + 40)).toLowerCase();
-    const around = content.slice(Math.max(0, match.index - 120), Math.min(content.length, match.index + 120));
-    if (/(?:\b(?:save|off|coupon|cashback|rebate|minimum|min|over|threshold|fee|shipping|delivery|unit\s+price|price\s+per|cost\s+per)\s*[:\-]?\s*)$/i.test(before)) continue;
-    if (/^\$\s*\d{1,4}(?:\.\d{2})?\s*(?:\/\s*(?:fl\.?\s*oz|fluid\s+ounces?|oz|ounces?|lb|lbs|pounds?|ct|count|ea|each|unit|serving|pack|g|kg|ml|l|liters?|litres?)\b|per\s+(?:fl\.?\s*oz|fluid\s+ounces?|oz|ounces?|lb|lbs|pounds?|ct|count|ea|each|unit|serving|pack|g|kg|ml|l|liters?|litres?)\b|a\s+pound\b|an\s+ounce\b|fl\.?\s*oz\.?\b|cents?\b|¢|off\b|back\b|shipping\b|delivery\b|minimum\b)/i.test(after)) continue;
-    if (!matchingItem(around, item) && !matchingItem(result.title || '', item)) continue;
-    candidates.push(amount);
+function priceFromSnippet(text) {
+  const s = String(text || '');
+  const beforeRe = /(?:[\(\[]\s*)?(?:\b(?:save|off|coupon|cashback|rebate|minimum|min|over|threshold|fee|shipping|delivery|unit\s+price|price\s+per|cost\s+per|avg\.?)\s*[:\-]?\s*)$/i;
+  const afterRe = /^\$\s*\d{1,4}(?:\.\d{1,2})?\s*(?:\/\s*(?:fl\.?\s*oz|fluid\s+ounces?|oz|ounces?|lb|lbs|pounds?|ct|count|ea|each|unit|serving|servings|pack|pk|g|kg|ml|l|liters?|litres?)\b|per\s+(?:fl\.?\s*oz|fluid\s+ounces?|oz|ounces?|lb|lbs|pounds?|ct|count|ea|each|unit|serving|servings|pack|pk|g|kg|ml|l|liters?|litres?)\b|a\s+pound\b|an\s+ounce\b|fl\.?\s*oz\.?\b|each\b|cents?\b|¢|off\b|back\b|shipping\b|delivery\b|minimum\b)/i;
+  const nearUnitRe = /(?:\/\s*(?:fl\.?\s*oz|oz|ct|ea|each|lb|unit|serving|g|kg|ml|l)\b|per\s+(?:fl\.?\s*oz|oz|ounce|lb|pound|count|each|unit|serving)\b|unit\s+price|¢\s*\/\s*oz)/i;
+  const re = /\$\s*(\d{1,4}(?:\.\d{1,2})?)/g;
+  const hits = [];
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    const amt = parseFloat(m[1]);
+    if (!Number.isFinite(amt) || amt <= 0 || amt > 500) continue;
+    const before = s.slice(Math.max(0, m.index - 28), m.index);
+    const after = s.slice(m.index, m.index + m[0].length + 32);
+    if (beforeRe.test(before) || afterRe.test(after)) continue;
+    const win = s.slice(Math.max(0, m.index - 12), m.index + m[0].length + 28);
+    if (amt < 0.75 && nearUnitRe.test(win)) continue;
+    hits.push(amt);
   }
-  return candidates.length ? Math.min(...candidates) : null;
+  return hits.length ? hits[0] : null;
 }
 
 function onlineAvailability(offer) {
