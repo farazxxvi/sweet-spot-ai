@@ -72,6 +72,62 @@ export function createApp({ lookup = async ({ store, item, zip }) => (await defa
   });
   app.get('/api/health', (req, res) => res.json({ ok: true }));
 
+  const sweetPhotoCache = new Map();
+  const BAD_PHOTO_RE = /(hand|holding|selfie|review|blog|reddit|pinterest|tiktok|instagram|youtube|flickr|imgur|ugc|unbox|eating|person|face|kitchen|table)/i;
+  app.get('/api/sweet-photo', async (req, res) => {
+    const q = String(req.query?.q || '').trim().slice(0, 100);
+    if (!q) return res.json({ url: null });
+    const key = normalize(q);
+    const cached = sweetPhotoCache.get(key);
+    if (cached && now() - cached.at < 24 * 60 * 60 * 1000) return res.json({ url: cached.url });
+    let found = null;
+    try {
+      const tvKey = (process.env.TAVILY_API_KEY || '').trim();
+      const spKey = (process.env.SERPAPI_API_KEY || '').trim();
+      if (tvKey) {
+        const r = await fetch('https://api.tavily.com/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tvKey}` },
+          body: JSON.stringify({ query: `${q} product image`, include_images: true, max_results: 8, search_depth: 'basic' }),
+          signal: AbortSignal.timeout(6000)
+        });
+        if (r.ok) {
+          const data = await r.json();
+          const imgs = Array.isArray(data?.images) ? data.images : [];
+          for (const entry of imgs) {
+            const u = typeof entry === 'string' ? entry : entry?.url;
+            if (typeof u === 'string' && u.startsWith('https://') && !BAD_PHOTO_RE.test(u)) { found = u; break; }
+          }
+        }
+      }
+      if (!found && spKey) {
+        const r = await fetch(`https://serpapi.com/search.json?engine=google_images&q=${encodeURIComponent(q + ' product image')}&safe=active&num=8&api_key=${encodeURIComponent(spKey)}`, { signal: AbortSignal.timeout(6000) });
+        if (r.ok) {
+          const data = await r.json();
+          const imgs = Array.isArray(data?.images_results) ? data.images_results : [];
+          for (const entry of imgs) {
+            const u = entry?.thumbnail || entry?.original;
+            if (typeof u === 'string' && u.startsWith('https://') && !BAD_PHOTO_RE.test(u) && !BAD_PHOTO_RE.test(String(entry?.title || ''))) { found = u; break; }
+          }
+        }
+      }
+      if (!found) {
+        const r = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=5&fields=selected_images,image_front_url`, { signal: AbortSignal.timeout(6000) });
+        if (r.ok) {
+          const data = await r.json();
+          for (const prod of (Array.isArray(data?.products) ? data.products : [])) {
+            const disp = prod?.selected_images?.front?.display;
+            const u = disp?.en || (disp && Object.values(disp)[0]) || prod?.image_front_url;
+            if (typeof u === 'string' && u.startsWith('https://images.openfoodfacts.org/')) { found = u; break; }
+          }
+        }
+      }
+    } catch {}
+    if (sweetPhotoCache.size >= 300) sweetPhotoCache.delete(sweetPhotoCache.keys().next().value);
+    sweetPhotoCache.set(key, { at: now(), url: found });
+    return res.json({ url: found });
+  });
+
   const CREDITS_TTL_MS = 5 * 60 * 1000;
   let creditsCache = { at: 0, payload: null };
 
