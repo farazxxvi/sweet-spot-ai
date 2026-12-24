@@ -98,25 +98,18 @@
 
   const photoCache = new Map();
   function photoFor(sw) {
+    if (!sw.barcode) return Promise.resolve(null);
     if (photoCache.has(sw.name)) return photoCache.get(sw.name);
-    const base = (window.SWEET_TREAT_API_BASE || '').trim().replace(/\/$/, '');
-    const p = fetch(`${base}/api/sweet-photo?q=${encodeURIComponent(sw.name)}`, { signal: AbortSignal.timeout(6000) })
+    const p = fetch(`https://world.openfoodfacts.org/api/v2/product/${sw.barcode}.json?fields=selected_images,image_front_url`, { signal: AbortSignal.timeout(5000), credentials: 'omit' })
       .then(r => (r.ok ? r.json() : null))
-      .then(d => (typeof d?.url === 'string' && d.url.startsWith('https://') ? d.url : null))
-      .catch(() => null)
-      .then(async u => {
-        if (u) return u;
-        if (!sw.barcode) return null;
-        try {
-          const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${sw.barcode}.json?fields=selected_images,image_front_url`, { signal: AbortSignal.timeout(6000), credentials: 'omit' });
-          if (!r.ok) return null;
-          const d = await r.json(), disp = d?.product?.selected_images?.front?.display;
-          const c = disp?.en || (disp && Object.values(disp)[0]) || d?.product?.image_front_url;
-          if (!c) return null;
-          const parsed = new URL(c);
-          return parsed.protocol === 'https:' && parsed.hostname === 'images.openfoodfacts.org' ? parsed.href : null;
-        } catch { return null; }
-      });
+      .then(d => {
+        const disp = d?.product?.selected_images?.front?.display;
+        const c = disp?.en || (disp && Object.values(disp)[0]) || d?.product?.image_front_url;
+        if (!c) return null;
+        const parsed = new URL(c);
+        return parsed.protocol === 'https:' && parsed.hostname === 'images.openfoodfacts.org' ? parsed.href : null;
+      })
+      .catch(() => null);
     photoCache.set(sw.name, p);
     return p;
   }
@@ -237,6 +230,13 @@
       const sv = favShops.some(s => s.href === href); b.textContent = sv ? '♥ Saved' : '♡ Save shop'; b.setAttribute('aria-pressed', String(sv));
     });
   }
-  if (nearby) { new MutationObserver(syncShops).observe(nearby, { childList: true, subtree: true }); syncShops(); }
+  if (nearby) {
+    let obsTimer = null;
+    new MutationObserver(() => {
+      if (obsTimer) return;
+      obsTimer = setTimeout(() => { obsTimer = null; syncShops(); }, 150);
+    }).observe(nearby, { childList: true });
+    syncShops();
+  }
   renderCats(); renderPop(); renderFavs();
 })();
