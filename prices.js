@@ -400,7 +400,11 @@ export function createPriceFinder({
     ['7eleven', '7now.com'],
     ['seven eleven', '7now.com'],
     ['meat farms', 'giuntas.instacart.com'],
-    ['giunta', 'giuntas.instacart.com']
+    ['giunta', 'giuntas.instacart.com'],
+    ['uncle giuseppe', 'order.uncleg.com'],
+    ['uncleg', 'order.uncleg.com'],
+    ['family dollar', 'familydollar.com'],
+    ['dollar tree', 'dollartree.com']
   ];
 
   async function hasDataSearch(item, key) {
