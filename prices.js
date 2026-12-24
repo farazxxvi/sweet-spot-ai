@@ -135,14 +135,22 @@ function explicitPrice(result) {
 }
 
 function priceFromSnippet(result, item) {
-  const content = String(result.content || '');
-  // Reject ambiguous snippets, such as a sale alongside the old price.
+  const content = String(result.content || result.description || result.snippet || '');
   const matches = [...content.matchAll(/\$\s*(\d{1,4}(?:\.\d{2})?)(?!\d|\.\d)/g)];
-  if (matches.length !== 1) return null;
-  const match = matches[0], amount = Number(match[1]);
-  const around = content.slice(Math.max(0, match.index - 100), Math.min(content.length, match.index + 100));
-  if (!validPrice(amount) || !matchingItem(around, item) || /\b(?:shipping|delivery|coupon|cashback|savings|off|per\s+(?:oz|lb|ounce|pound)|unit\s+price)\b|\/\s*(?:oz|lb|ounce|pound)\b|\bfrom\s*\$/i.test(around)) return null;
-  return amount;
+  if (!matches.length) return null;
+  const candidates = [];
+  for (const match of matches) {
+    const amount = Number(match[1]);
+    if (!validPrice(amount)) continue;
+    const before = content.slice(Math.max(0, match.index - 28), match.index).toLowerCase();
+    const after = content.slice(match.index, Math.min(content.length, match.index + 24)).toLowerCase();
+    const around = content.slice(Math.max(0, match.index - 120), Math.min(content.length, match.index + 120));
+    if (/\b(?:save|off|coupon|cashback|rebate|minimum|min|over|threshold|fee|shipping|delivery)\s*$/i.test(before)) continue;
+    if (/^\$\s*\d+(?:\.\d{2})?\s*(?:\/\s*(?:oz|lb|ounce|pound|ct|ea)|per\s+(?:oz|lb|ounce|pound)|off\b|back\b|shipping\b|delivery\b|minimum\b)/i.test(after)) continue;
+    if (!matchingItem(around, item) && !matchingItem(result.title || '', item)) continue;
+    candidates.push(amount);
+  }
+  return candidates.length ? Math.min(...candidates) : null;
 }
 
 function onlineAvailability(offer) {
@@ -373,7 +381,10 @@ export function createPriceFinder({
       headers: { 'Content-Type': 'application/json', 'x-api-key': key },
       signal: AbortSignal.timeout(30000)
     });
-    if (!response.ok) throw providerError(response.status, response.headers?.get?.('retry-after'));
+    if (!response.ok) {
+      console.warn('[hasdata]', { status: response.status });
+      throw providerError(response.status, response.headers?.get?.('retry-after'));
+    }
     const data = await response.json();
     const rows = [
       ...(Array.isArray(data?.shoppingResults) ? data.shoppingResults : []),
@@ -400,12 +411,17 @@ export function createPriceFinder({
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({
         zone,
+        country: 'us',
         url: `https://www.google.com/search?${targetParams}`,
         format: 'raw'
       }),
       signal: AbortSignal.timeout(30000)
     });
-    if (!response.ok) throw providerError(response.status, response.headers?.get?.('retry-after'));
+    if (!response.ok) {
+      const bodyHint = (await response.text().catch(() => '')).slice(0, 160).replace(/\s+/g, ' ');
+      console.warn('[brightdata]', { status: response.status, zone, shoppingTab, bodyHint });
+      throw providerError(response.status, response.headers?.get?.('retry-after'));
+    }
     const text = await response.text();
     let data;
     try { data = JSON.parse(text); } catch { throw providerError(502); }
@@ -865,7 +881,7 @@ export function createPriceFinder({
           const result = await (bypassCache
             ? (async () => { try { return { data: await brightDataSearch(q, brightData, zone, { shoppingTab: false }) }; } catch (error) { return { error }; } })()
             : getBrightData(bdKey, async () => { try { return { data: await brightDataSearch(q, brightData, zone, { shoppingTab: false }) }; } catch (error) { return { error }; } }));
-          if (result.error) return;
+          if (result.error) { console.warn('[brightdata-site]', { domain, status: result.error.status || 0 }); return; }
           brightDataOK = true;
           for (const index of indexes) {
             const shop = stores[index];
@@ -876,7 +892,7 @@ export function createPriceFinder({
               if (price && url) offersByStore[index].push(listed(shop, entry.title, price, url, 'unknown', entry.thumbnail));
             }
           }
-        } catch {}
+        } catch (err) { console.warn('[brightdata-site]', { domain, message: String(err?.message || err).slice(0, 120) }); }
       }));
     }
 
@@ -898,7 +914,7 @@ export function createPriceFinder({
           const result = await (bypassCache
             ? (async () => { try { return { data: await tavilySearch(item, tavily, { includeDomains: [domain], query: `${item} price` }) }; } catch (error) { return { error }; } })()
             : getTavily(tvKey, async () => { try { return { data: await tavilySearch(item, tavily, { includeDomains: [domain], query: `${item} price` }) }; } catch (error) { return { error }; } }));
-          if (result.error) return;
+          if (result.error) { console.warn('[tavily-site]', { domain, status: result.error.status || 0 }); return; }
           tavilyOK = true;
           for (const index of indexes) {
             const shop = stores[index];

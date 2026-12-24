@@ -136,3 +136,141 @@ form.addEventListener('submit', async event => {
   finally { submit.disabled = false; if (locateButton) locateButton.disabled = false; submit.firstElementChild.textContent = 'Find nearby prices'; }
 });
 renderHistory();
+
+
+/* sweet-spot-online-section */
+(() => {
+  const ONLINE_STORES = [
+    { name: 'Amazon Fresh', website: 'https://www.amazon.com/alm/storefront?almBrandId=QW1hem9uIEZyZXNo' },
+    { name: 'Amazon', website: 'https://www.amazon.com' },
+    { name: 'eBay', website: 'https://www.ebay.com' },
+    { name: 'Uber Eats', website: 'https://www.ubereats.com' }
+  ];
+
+  function ensureOnlineSection() {
+    const list = document.getElementById('nearby-list');
+    if (!list) return null;
+    let section = document.getElementById('ss-online-section');
+    if (!section) {
+      section = document.createElement('section');
+      section.id = 'ss-online-section';
+      section.className = 'ss-online-section';
+      section.style.marginTop = '1.5rem';
+      const heading = document.createElement('h3');
+      heading.textContent = 'Online';
+      heading.style.marginBottom = '0.75rem';
+      const grid = document.createElement('div');
+      grid.id = 'ss-online-list';
+      grid.className = list.className;
+      section.append(heading, grid);
+      list.insertAdjacentElement('afterend', section);
+    }
+    return section.querySelector('#ss-online-list');
+  }
+
+  function formatRange(data) {
+    if (!data || typeof data.price !== 'number' || !Number.isFinite(data.price)) return 'No direct price found';
+    const min = Number.isFinite(data.minPrice) ? data.minPrice : data.price;
+    const max = Number.isFinite(data.maxPrice) ? data.maxPrice : data.price;
+    const items = Array.isArray(data.items) ? data.items : [];
+    const count = items.length || (typeof data.optionCount === 'number' ? data.optionCount : 1);
+    if (count > 1 && max > min) return `$${min.toFixed(2)} – $${max.toFixed(2)} · ${count} options`;
+    if (count > 1) return `$${min.toFixed(2)} · ${count} options`;
+    return `$${data.price.toFixed(2)} · ${data.productName || 'Item'}`;
+  }
+
+  function renderOnlineCards(results, item) {
+    const container = ensureOnlineSection();
+    if (!container) return;
+    container.replaceChildren();
+    results.forEach((data, idx) => {
+      const store = ONLINE_STORES[idx];
+      const card = document.createElement('article');
+      card.className = 'nearby-card';
+      const title = document.createElement('h4');
+      title.textContent = store.name;
+      const meta = document.createElement('p');
+      meta.textContent = 'Online retailer';
+      const priceEl = document.createElement('p');
+      priceEl.className = 'nearby-price';
+      const summary = document.createElement('span');
+      summary.className = 'ss-price-summary';
+      summary.textContent = data ? formatRange(data) : 'Checking online prices…';
+      priceEl.append(summary);
+
+      const hasPrice = Boolean(data && typeof data.price === 'number' && Number.isFinite(data.price) && data.price > 0 && typeof data.sourceUrl === 'string');
+      const items = Array.isArray(data?.items) ? data.items : [];
+      if (hasPrice && items.length <= 1) {
+        const link = document.createElement('a');
+        link.href = data.sourceUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = ' View price source ↗';
+        priceEl.append(link);
+      }
+      if (hasPrice && items.length > 1) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = `View all ${items.length} options`;
+        btn.style.marginTop = '0.4rem';
+        btn.style.display = 'inline-block';
+        const panel = document.createElement('div');
+        panel.className = 'ss-options-panel';
+        panel.hidden = true;
+        const ul = document.createElement('ul');
+        ul.className = 'ss-options-list';
+        items.forEach(opt => {
+          const li = document.createElement('li');
+          li.className = 'ss-option-row';
+          const name = document.createElement('span');
+          name.textContent = `${opt.productName || item} — $${Number(opt.price).toFixed(2)} `;
+          li.append(name);
+          if (typeof opt.sourceUrl === 'string' && opt.sourceUrl.startsWith('https://')) {
+            const a = document.createElement('a');
+            a.href = opt.sourceUrl;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.textContent = 'View ↗';
+            li.append(a);
+          }
+          ul.append(li);
+        });
+        panel.append(ul);
+        btn.addEventListener('click', () => { panel.hidden = !panel.hidden; });
+        priceEl.append(document.createElement('br'), btn, panel);
+      }
+      card.append(title, meta, priceEl);
+      container.append(card);
+    });
+  }
+
+  function runOnlineLookup(formEl) {
+    const itemInput = formEl.querySelector('input[type="search"], input[name*="item" i], input[name*="treat" i], input[name*="query" i], input[type="text"]');
+    const zipInput = formEl.querySelector('input[name*="zip" i], input[id*="zip" i]');
+    const item = (itemInput?.value || '').trim();
+    const zip = (zipInput?.value || '').trim().slice(0, 5);
+    if (!item) return;
+    const base = (window.SWEET_TREAT_API_BASE || '').trim().replace(/\/$/, '');
+    renderOnlineCards(ONLINE_STORES.map(() => null), item);
+    fetch(`${base}/api/find-prices`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ item, zip, stores: ONLINE_STORES })
+    })
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then(payload => {
+        const results = Array.isArray(payload?.results) ? payload.results : ONLINE_STORES.map(() => ({}));
+        renderOnlineCards(results, item);
+      })
+      .catch(() => {
+        renderOnlineCards(ONLINE_STORES.map(() => ({})), item);
+      });
+  }
+
+  document.addEventListener('submit', event => {
+    const target = event.target;
+    if (target instanceof HTMLFormElement && target.closest('main, body')) {
+      setTimeout(() => runOnlineLookup(target), 0);
+    }
+  });
+})();
