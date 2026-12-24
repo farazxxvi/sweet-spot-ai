@@ -842,3 +842,81 @@
     };
   }
 })();
+
+/* SS_REAL_STORE_LOGOS_V16 */
+(function () {
+  var STORE_DOMAINS = [
+    [/meat\s*farms|giunta'?s/i, 'meatfarms.com'],
+    [/uncle\s*giuseppe/i, 'uncleg.com'],
+    [/\baldi\b/i, 'aldi.us'],
+    [/stop\s*&\s*shop/i, 'stopandshop.com'],
+    [/shop\s*rite/i, 'shoprite.com'],
+    [/walmart/i, 'walmart.com'],
+    [/\btarget\b/i, 'target.com'],
+    [/costco/i, 'costco.com'],
+    [/sam'?s\s*club/i, 'samsclub.com'],
+    [/whole\s*foods/i, 'wholefoodsmarket.com'],
+    [/trader\s*joe/i, 'traderjoes.com'],
+    [/7[\s-]*eleven|7[\s/]*11/i, '7-eleven.com'],
+    [/\bcvs\b/i, 'cvs.com'],
+    [/walgreens/i, 'walgreens.com'],
+    [/\blidl\b/i, 'lidl.com'],
+    [/h\s*mart/i, 'hmart.com'],
+    [/king\s*kullen/i, 'kingkullen.com'],
+    [/wegmans/i, 'wegmans.com'],
+    [/bj'?s/i, 'bjs.com'],
+    [/family\s*dollar/i, 'familydollar.com'],
+    [/dollar\s*tree/i, 'dollartree.com'],
+    [/dollar\s*general/i, 'dollargeneral.com'],
+    [/speedway/i, 'speedway.com'],
+    [/wild\s*by\s*nature/i, 'wildbynature.com'],
+    [/key\s*food/i, 'keyfood.com'],
+    [/ideal\s*food/i, 'idealfoodbasket.com'],
+    [/c[\s-]*town/i, 'ctownsupermarkets.com'],
+    [/best\s*yet/i, 'bestyetmarket.com'],
+    [/quick\s*chek/i, 'quickchek.com'],
+    [/cumberland\s*farms/i, 'cumberlandfarms.com'],
+    [/ollie'?s/i, 'ollies.us'],
+    [/kilwins/i, 'kilwins.com'],
+    [/\bbp\b/i, 'bp.com'],
+    [/bolla\s*market/i, 'bolla.com']
+  ];
+  var DELIVERY_RE = /(instacart|doordash|ubereats|grubhub|postmates)\./i;
+
+  function domainForName(name) {
+    var s = String(name || '').trim();
+    for (var i = 0; i < STORE_DOMAINS.length; i++) {
+      if (STORE_DOMAINS[i][0].test(s)) return STORE_DOMAINS[i][1];
+    }
+    return '';
+  }
+
+  function applyRealStoreLogos() {
+    document.querySelectorAll('.ss-chain-group').forEach(function (grp) {
+      var nameEl = grp.querySelector('.ss-chain-name');
+      var domain = domainForName(nameEl && nameEl.textContent);
+      if (!domain) return;
+      var ddg = 'https://icons.duckduckgo.com/ip3/' + domain + '.ico';
+      var gfav = 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(domain) + '&sz=64';
+      grp.querySelectorAll('.ss-chain-logo-wrap img').forEach(function (img) {
+        var cur = img.getAttribute('src') || '';
+        if (!cur || DELIVERY_RE.test(cur) || cur.indexOf(domain) === -1) {
+          img.onerror = function () {
+            if (img.getAttribute('data-ss-fb') === '1') return;
+            img.setAttribute('data-ss-fb', '1');
+            img.src = gfav;
+          };
+          img.src = ddg;
+          img.loading = 'lazy';
+          img.referrerPolicy = 'no-referrer';
+        }
+      });
+    });
+  }
+
+  var t = null;
+  function debounced() { clearTimeout(t); t = setTimeout(applyRealStoreLogos, 200); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', debounced);
+  else debounced();
+  if (document.body) new MutationObserver(debounced).observe(document.body, { childList: true, subtree: true });
+})();
