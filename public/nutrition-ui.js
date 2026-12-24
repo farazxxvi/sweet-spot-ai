@@ -753,3 +753,164 @@
     });
   };
 })();
+
+/* SS_OFF_RELEVANCE_FIX_V19 */
+(function () {
+  var CACHE_PREFIX = 'ss_off_v6_';
+  var CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  var FIELDS = 'code,product_name,brands,quantity,serving_size,selected_images,image_front_url,image_ingredients_url,image_nutrition_url,ingredients_text,ingredients_analysis_tags,labels_tags,allergens_tags,traces_tags,additives_tags,categories_tags,countries_tags,packaging,packaging_tags,nutriscore_grade,nova_group,ecoscore_grade,nutriments';
+
+  var STORE_PREFIX_RE = /^(?:(?:uncle\s+giuseppe(?:'s)?|giunta(?:'s)?(?:\s+meat\s+farms)?|guinta(?:'s)?|meat\s+farms|market\s+place|marketplace|stop\s*(?:&|and)\s*shop|shoprite|shop\s+rite|bowl\s*(?:&|and)\s*basket|nature(?:'s)?\s+promise|wholesome\s+pantry|kirkland(?:\s+signature)?|member(?:'s)?\s+mark|great\s+value|good\s*(?:&|and)\s*gather|market\s+pantry|favorite\s+day|365(?:\s+by\s+whole\s+foods\s+market|\s+everyday\s+value)?|whole\s+foods(?:\s+market)?|trader\s+joe(?:'s)?|wegmans|aldi|lidl|costco|sam(?:'s)?\s+club|walmart|target|cvs|walgreens|nice!|king\s+kullen|key\s+food|urban\s+meadow|best\s+yet|7[\s-]*eleven|7-select|family\s+dollar|dollar\s+tree|dollar\s+general|clover\s+valley|wild\s+by\s*nature|fresh\s+direct|freshdirect|amazon\s+fresh|happy\s+belly)\s*[:\-–—]?\s*)+/i;
+  var STOP = { the:1, and:1, with:1, for:1, from:1, style:1, flavor:1, flavored:1, original:1, classic:1, brand:1, fresh:1, pack:1, count:1, size:1, mini:1, large:1, small:1, oz:1, lb:1, ct:1, in:1, of:1, by:1, a:1, an:1 };
+
+  function normKey(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9\s]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function tokens(s) {
+    return normKey(s).split(' ').filter(function (w) { return w.length >= 3 && !STOP[w]; });
+  }
+
+  function generalizeGeneralItem(raw) {
+    var s = String(raw || '');
+    s = s.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ');
+    s = s.replace(/\s+(?:at|from|sold by|on)\s+(?:walmart|target|amazon(?:\s+fresh)?|ebay|uber\s*eats|instacart|doordash|stop\s*(?:&|and)\s*shop|shoprite|aldi|lidl|costco|cvs|walgreens|king\s*kullen|whole\s*foods|trader\s*joe'?s|7-?eleven|uncle\s*giuseppe'?s|meat\s*farms).*$/i, '');
+    s = s.replace(/\s*[\-|–—•|:]\s*(?:walmart|target|amazon(?:\s+fresh)?|ebay|uber\s*eats|instacart|doordash|stop\s*(?:&|and)\s*shop|shoprite|aldi|lidl|costco|cvs|walgreens|king\s*kullen|whole\s*foods|trader\s*joe'?s|7-?eleven|uncle\s*giuseppe'?s|meat\s*farms).*$/i, '');
+    s = s.replace(/\b(?:pack\s+of\s+\d+|\d+(?:\.\d+)?\s*[- ]?(?:pack|pk|ct|count|cans?|bottles?|bars?|boxes?|bags?|oz|fl\.?\s*oz|fluid\s+ounces?|ounces?|lb|lbs|pounds?|g|kg|ml|l|liters?|gal|gallon|qt|pt)\b)/gi, ' ');
+    s = s.replace(/\b(?:family|party|mega|value|bonus|share|king|fun|snack|travel|club|bulk|economy|giant|jumbo|super)\s+size\b/gi, ' ');
+    s = s.replace(/\b(?:value\s+pack|variety\s+pack|twin\s+pack|multi[- ]?pack|single\s+serve|half\s+gallon|resealable|limited\s+edition|new\s+look)\b/gi, ' ');
+    s = s.replace(/[^\w\s'&!+-]/g, ' ').replace(/\s+/g, ' ').trim();
+    var stripped = s.replace(STORE_PREFIX_RE, '').trim();
+    if (stripped.length >= 3) s = stripped;
+    return s;
+  }
+
+  function buildQueries(raw) {
+    var gen = generalizeGeneralItem(raw);
+    var out = [];
+    function push(q) {
+      var k = normKey(q);
+      if (k && !out.some(function (x) { return normKey(x) === k; })) out.push(q.trim());
+    }
+    if (gen) push(gen);
+    var words = gen ? gen.split(/\s+/).filter(Boolean) : [];
+    // Prefer trailing food nouns (e.g. "Chocolate Chip Cookies") over leading adjectives/brands
+    if (words.length > 3) push(words.slice(-3).join(' '));
+    if (words.length > 2) push(words.slice(-2).join(' '));
+    if (words.length > 4) push(words.slice(0, 4).join(' '));
+    return out;
+  }
+
+  function scoreHit(query, hit) {
+    var qToks = tokens(query);
+    if (!qToks.length) return 0;
+    var hay = normKey([hit.product_name, hit.brands, (hit.categories_tags || []).join(' ')].join(' '));
+    var hSet = {};
+    hay.split(' ').forEach(function (w) { if (w) hSet[w] = 1; });
+    var matched = 0;
+    qToks.forEach(function (t) {
+      if (hSet[t] || (t.length >= 4 && hay.indexOf(t) !== -1)) matched++;
+    });
+    if (matched === 0) return 0;
+    // Require at least 2 matches for longer queries (or all tokens for 1-word queries)
+    if (qToks.length >= 3 && matched < 2) return 0;
+    var score = matched / qToks.length;
+    if (hit.image_front_url || (hit.selected_images && hit.selected_images.front)) score += 0.15;
+    if (normKey(hit.product_name || '').indexOf(normKey(query)) !== -1) score += 0.25;
+    return score;
+  }
+
+  function pickRelevantHit(query, hits) {
+    if (!Array.isArray(hits) || !hits.length) return null;
+    var best = null, bestScore = 0;
+    hits.forEach(function (h) {
+      if (!h || !h.product_name) return;
+      var sc = scoreHit(query, h);
+      if (sc > bestScore) { bestScore = sc; best = h; }
+    });
+    return bestScore >= 0.45 ? best : null;
+  }
+
+  function cacheGet(k) {
+    try {
+      var o = JSON.parse(localStorage.getItem(CACHE_PREFIX + k) || 'null');
+      return (!o || (Date.now() - o.ts) > CACHE_TTL_MS) ? null : o.data;
+    } catch (e) { return null; }
+  }
+  function cacheSet(k, d) {
+    try {
+      if (d && d.product && d.product.product_name) {
+        localStorage.setItem(CACHE_PREFIX + k, JSON.stringify({ ts: Date.now(), data: d }));
+      }
+    } catch (e) {}
+  }
+  function fetchJson(url, ms) {
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var t = ctrl ? setTimeout(function () { ctrl.abort(); }, ms || 9000) : null;
+    return fetch(url, { credentials: 'omit', signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) {
+        if (t) clearTimeout(t);
+        if (r.status === 429) return { __err: 'rate_limited' };
+        if (!r.ok) return { __err: 'http_' + r.status };
+        return r.json();
+      })
+      .catch(function () { if (t) clearTimeout(t); return { __err: 'network' }; });
+  }
+  function fetchByBarcodeV2(bc) {
+    var code = String(bc || '').replace(/\D/g, '');
+    if (code.length < 8) return Promise.resolve({ p: null, e: null });
+    return fetchJson('https://world.openfoodfacts.org/api/v2/product/' + code + '.json?fields=' + FIELDS, 9000)
+      .then(function (j) {
+        if (j && j.status === 1 && j.product) return { p: j.product, e: null };
+        var e1 = j && j.__err;
+        return fetchJson('https://us.openfoodfacts.org/api/v2/product/' + code + '.json?fields=' + FIELDS, 9000)
+          .then(function (j2) {
+            return (j2 && j2.status === 1 && j2.product)
+              ? { p: j2.product, e: null }
+              : { p: null, e: (j2 && j2.__err) || e1 };
+          });
+      });
+  }
+
+  window.generalizeOffQuery = generalizeGeneralItem;
+
+  window.ssFetchOff = function (name, barcode) {
+    var raw = String(name || '').trim();
+    var clean = generalizeGeneralItem(raw) || raw;
+    var bc = String(barcode || '').replace(/\D/g, '');
+    var ckey = bc.length >= 8 ? ('bc:' + bc) : ('q:' + normKey(clean));
+    var cached = cacheGet(ckey);
+    if (cached) return Promise.resolve(cached);
+
+    var start = bc.length >= 8 ? fetchByBarcodeV2(bc) : Promise.resolve({ p: null, e: null });
+    return start.then(function (r0) {
+      if (r0.p) {
+        var out0 = { product: r0.p, error: null, matchedQuery: raw || bc, generalized: false };
+        cacheSet(ckey, out0); cacheSet('bc:' + (r0.p.code || bc), out0);
+        return out0;
+      }
+      var queries = buildQueries(raw);
+      var lastErr = r0.e || null;
+      function tryQ(i) {
+        if (i >= queries.length) return Promise.resolve({ product: null, error: lastErr, matchedQuery: null, generalized: false });
+        var q = queries[i];
+        var isGen = normKey(q) !== normKey(raw);
+        var url = 'https://search.openfoodfacts.org/search?q=' + encodeURIComponent(q) + '&page_size=6';
+        return fetchJson(url, 9000).then(function (j) {
+          if (j && j.__err) { lastErr = j.__err; return tryQ(i + 1); }
+          var hit = j && pickRelevantHit(q, j.hits || j.products);
+          if (!hit) return tryQ(i + 1);
+          var hitCode = String(hit.code || '').replace(/\D/g, '');
+          if (hitCode.length >= 8) {
+            return fetchByBarcodeV2(hitCode).then(function (full) {
+              var out = { product: full.p || hit, error: null, matchedQuery: q, generalized: isGen };
+              cacheSet(ckey, out); cacheSet('bc:' + hitCode, out); cacheSet('q:' + normKey(clean), out);
+              return out;
+            });
+          }
+          var outFallback = { product: hit, error: null, matchedQuery: q, generalized: isGen };
+          cacheSet(ckey, outFallback);
+          return outFallback;
+        });
+      }
+      return tryQ(0);
+    });
+  };
+})();
