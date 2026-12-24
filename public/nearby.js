@@ -34,9 +34,31 @@
       || a.shop.distance - b.shop.distance || a.shop.name.localeCompare(b.shop.name);
   }
 
-  function reorderShops() {
-    for (const item of [...shopCards].sort(compareShops)) list.append(item.card);
+  let savedOnlineSection = null;
+
+  function getOnlineSection() {
+    const live = document.getElementById('ss-online-section');
+    if (live) {
+      savedOnlineSection = live;
+      return live;
+    }
+    return savedOnlineSection;
   }
+
+  function reorderShops() {
+    const sorted = [...shopCards].sort(compareShops);
+    const onlineSection = getOnlineSection();
+    let placedOnline = false;
+    for (const item of sorted) {
+      if (onlineSection && !placedOnline && !item.hasPrice) {
+        list.append(onlineSection);
+        placedOnline = true;
+      }
+      list.append(item.card);
+    }
+    if (onlineSection && !placedOnline) list.append(onlineSection);
+  }
+  window.reorderNearbyShops = reorderShops;
 
   function distanceMiles(aLat, aLon, bLat, bLon) {
     const radians = degrees => degrees * Math.PI / 180;
@@ -190,7 +212,9 @@
   }
 
   function showShops(shops, lat, lon, preview = false, radius = 5000) {
+    const existingOnline = getOnlineSection();
     list.replaceChildren();
+    if (existingOnline) savedOnlineSection = existingOnline;
     priceSlots = [];
     shopCards = [];
     previewMode = preview;

@@ -147,6 +147,26 @@ renderHistory();
     { name: 'Uber Eats', website: 'https://www.ubereats.com' }
   ];
 
+  function safeHttpsUrl(value) {
+    if (typeof value !== 'string') return null;
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function makeExternalLink(label, href, className) {
+    const link = document.createElement('a');
+    link.href = href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = label;
+    if (className) link.className = className;
+    return link;
+  }
+
   function ensureOnlineSection() {
     const list = document.getElementById('nearby-list');
     if (!list) return null;
@@ -155,16 +175,21 @@ renderHistory();
       section = document.createElement('section');
       section.id = 'ss-online-section';
       section.className = 'ss-online-section';
-      section.style.marginTop = '1.5rem';
-      const heading = document.createElement('h3');
-      heading.textContent = 'Online';
-      heading.style.marginBottom = '0.75rem';
+      const heading = document.createElement('div');
+      heading.className = 'results-heading ss-online-heading';
+      const kicker = document.createElement('span');
+      kicker.className = 'section-kicker';
+      kicker.textContent = 'ONLINE RETAILERS';
+      const title = document.createElement('h3');
+      title.textContent = 'Online';
+      heading.append(kicker, title);
       const grid = document.createElement('div');
       grid.id = 'ss-online-list';
       grid.className = list.className;
       section.append(heading, grid);
-      list.insertAdjacentElement('afterend', section);
+      list.append(section);
     }
+    if (typeof window.reorderNearbyShops === 'function') window.reorderNearbyShops();
     return section.querySelector('#ss-online-list');
   }
 
@@ -187,10 +212,12 @@ renderHistory();
       const store = ONLINE_STORES[idx];
       const card = document.createElement('article');
       card.className = 'nearby-card';
+
       const title = document.createElement('h4');
       title.textContent = store.name;
       const meta = document.createElement('p');
       meta.textContent = 'Online retailer';
+
       const priceEl = document.createElement('p');
       priceEl.className = 'nearby-price';
       const summary = document.createElement('span');
@@ -198,50 +225,111 @@ renderHistory();
       summary.textContent = data ? formatRange(data) : 'Checking online prices…';
       priceEl.append(summary);
 
-      const hasPrice = Boolean(data && typeof data.price === 'number' && Number.isFinite(data.price) && data.price > 0 && typeof data.sourceUrl === 'string');
       const items = Array.isArray(data?.items) ? data.items : [];
-      if (hasPrice && items.length <= 1) {
-        const link = document.createElement('a');
-        link.href = data.sourceUrl;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = ' View price source ↗';
-        priceEl.append(link);
+      const hasPrice = Boolean(data && typeof data.price === 'number' && Number.isFinite(data.price) && data.price > 0);
+      const sourceUrl = safeHttpsUrl(data?.sourceUrl);
+      if (hasPrice && sourceUrl && items.length <= 1) {
+        priceEl.append(document.createTextNode(' '), makeExternalLink('View price source ↗', sourceUrl));
       }
-      if (hasPrice && items.length > 1) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = `View all ${items.length} options`;
-        btn.style.marginTop = '0.4rem';
-        btn.style.display = 'inline-block';
-        const panel = document.createElement('div');
-        panel.className = 'ss-options-panel';
-        panel.hidden = true;
-        const ul = document.createElement('ul');
-        ul.className = 'ss-options-list';
-        items.forEach(opt => {
-          const li = document.createElement('li');
-          li.className = 'ss-option-row';
-          const name = document.createElement('span');
-          name.textContent = `${opt.productName || item} — $${Number(opt.price).toFixed(2)} `;
-          li.append(name);
-          if (typeof opt.sourceUrl === 'string' && opt.sourceUrl.startsWith('https://')) {
-            const a = document.createElement('a');
-            a.href = opt.sourceUrl;
-            a.target = '_blank';
-            a.rel = 'noopener noreferrer';
-            a.textContent = 'View ↗';
-            li.append(a);
+
+      if (hasPrice) {
+        const imageUrl = safeHttpsUrl(data?.imageUrl || items[0]?.imageUrl);
+        if (imageUrl) {
+          const image = document.createElement('img');
+          image.src = imageUrl;
+          image.alt = '';
+          image.loading = 'lazy';
+          image.referrerPolicy = 'no-referrer';
+          image.className = 'product-thumbnail';
+          image.addEventListener('error', () => image.remove());
+          priceEl.append(image);
+        }
+        const stock = document.createElement('span');
+        stock.className = 'online-availability';
+        const online = data?.availability?.online;
+        stock.textContent = online === 'in_stock'
+          ? 'Online: in stock'
+          : online === 'out_of_stock'
+            ? 'Online: out of stock'
+            : 'Online availability unknown';
+        priceEl.append(stock);
+
+        if (items.length > 1) {
+          const panelId = `ss-online-options-${idx}-${Math.random().toString(36).slice(2, 7)}`;
+          const toggle = document.createElement('button');
+          toggle.type = 'button';
+          toggle.className = 'ss-options-toggle';
+          toggle.setAttribute('aria-expanded', 'false');
+          toggle.setAttribute('aria-controls', panelId);
+          toggle.textContent = `View all ${items.length} options`;
+
+          const panel = document.createElement('div');
+          panel.id = panelId;
+          panel.className = 'ss-options-panel';
+          panel.hidden = true;
+
+          const ul = document.createElement('ul');
+          ul.className = 'ss-options-list';
+          for (const option of items) {
+            const row = document.createElement('li');
+            row.className = 'ss-option-row';
+            const thumbUrl = safeHttpsUrl(option?.imageUrl);
+            if (thumbUrl) {
+              const thumb = document.createElement('img');
+              thumb.src = thumbUrl;
+              thumb.alt = option.productName || item || 'Product';
+              thumb.loading = 'lazy';
+              thumb.referrerPolicy = 'no-referrer';
+              thumb.className = 'ss-option-thumb';
+              thumb.addEventListener('error', () => thumb.remove());
+              row.append(thumb);
+            }
+            const optMeta = document.createElement('div');
+            optMeta.className = 'ss-option-meta';
+            const name = document.createElement('span');
+            name.className = 'ss-option-name';
+            name.textContent = option.productName || item || 'Item';
+            optMeta.append(name);
+            const optStock = option?.availability?.online;
+            if (optStock === 'in_stock' || optStock === 'out_of_stock') {
+              const badge = document.createElement('span');
+              badge.className = 'ss-option-stock';
+              badge.textContent = optStock === 'in_stock' ? 'In stock online' : 'Out of stock online';
+              optMeta.append(badge);
+            }
+            row.append(optMeta);
+
+            const right = document.createElement('div');
+            right.className = 'ss-option-right';
+            const optPrice = document.createElement('span');
+            optPrice.className = 'ss-option-price';
+            optPrice.textContent = Number.isFinite(Number(option?.price)) ? `$${Number(option.price).toFixed(2)}` : '';
+            right.append(optPrice);
+            const optUrl = safeHttpsUrl(option?.sourceUrl);
+            if (optUrl) right.append(makeExternalLink('View ↗', optUrl, 'ss-option-link'));
+            row.append(right);
+            ul.append(row);
           }
-          ul.append(li);
-        });
-        panel.append(ul);
-        btn.addEventListener('click', () => { panel.hidden = !panel.hidden; });
-        priceEl.append(document.createElement('br'), btn, panel);
+          panel.append(ul);
+          toggle.addEventListener('click', () => {
+            const expanded = toggle.getAttribute('aria-expanded') === 'true';
+            toggle.setAttribute('aria-expanded', String(!expanded));
+            toggle.textContent = expanded ? `View all ${items.length} options` : `Hide ${items.length} options`;
+            panel.hidden = expanded;
+          });
+          priceEl.append(toggle, panel);
+        }
       }
-      card.append(title, meta, priceEl);
+
+      const actions = document.createElement('div');
+      actions.className = 'nearby-actions';
+      const siteUrl = safeHttpsUrl(store.website);
+      if (siteUrl) actions.append(makeExternalLink('Website ↗', siteUrl));
+
+      card.append(title, meta, priceEl, actions);
       container.append(card);
     });
+    if (typeof window.reorderNearbyShops === 'function') window.reorderNearbyShops();
   }
 
   function runOnlineLookup(formEl) {

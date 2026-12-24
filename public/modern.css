@@ -92,3 +92,9 @@ html[data-color-scheme=dark] :is(.results-icon,.list-placeholder>span){backgroun
 .ss-option-right { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .ss-option-price { font-weight: 600; font-size: 0.86rem; }
 .ss-option-link { font-size: 0.78rem; text-decoration: underline; }
+/* sweet-spot-online-layout */
+.ss-online-section { margin: 8px 0; padding: 14px 0 6px; border-top: 2px solid #ead8df; border-bottom: 2px solid #ead8df; }
+.ss-online-heading { margin-bottom: 6px; }
+.ss-online-heading h3 { margin: 4px 0 0; }
+html[data-theme=modern] .ss-online-section { border-color: #dce6df; }
+html[data-color-scheme=dark] .ss-online-section { border-color: rgba(255, 255, 255, 0.16); }
