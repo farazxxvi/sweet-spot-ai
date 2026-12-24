@@ -147,7 +147,9 @@ function explicitPrice(result) {
 }
 
 function priceFromSnippet(text) {
-  const s = String(text || '');
+  const s = typeof text === 'object' && text !== null
+    ? [text.title, text.snippet, text.content, text.description, text.text, text.raw_content, text.price].filter(Boolean).join(' ')
+    : String(text || '');
   const beforeRe = /(?:[\(\[]\s*)?(?:\b(?:save|off|coupon|cashback|rebate|minimum|min|over|threshold|fee|shipping|delivery|unit\s+price|price\s+per|cost\s+per|avg\.?)\s*[:\-]?\s*)$/i;
   const afterRe = /^\$\s*\d{1,4}(?:\.\d{1,2})?\s*(?:\/\s*(?:fl\.?\s*oz|fluid\s+ounces?|oz|ounces?|lb|lbs|pounds?|ct|count|ea|each|unit|serving|servings|pack|pk|g|kg|ml|l|liters?|litres?)\b|per\s+(?:fl\.?\s*oz|fluid\s+ounces?|oz|ounces?|lb|lbs|pounds?|ct|count|ea|each|unit|serving|servings|pack|pk|g|kg|ml|l|liters?|litres?)\b|a\s+pound\b|an\s+ounce\b|fl\.?\s*oz\.?\b|each\b|cents?\b|¢|off\b|back\b|shipping\b|delivery\b|minimum\b)/i;
   const nearUnitRe = /(?:\/\s*(?:fl\.?\s*oz|oz|ct|ea|each|lb|unit|serving|g|kg|ml|l)\b|per\s+(?:fl\.?\s*oz|oz|ounce|lb|pound|count|each|unit|serving)\b|unit\s+price|¢\s*\/\s*oz)/i;
