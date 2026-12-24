@@ -332,6 +332,19 @@ export function createPriceFinder({
   const getTavily = sharedCache(SERP_CACHE_TTL_MS, now, providerResultTtl);
   const getHasData = sharedCache(SERP_CACHE_TTL_MS, now, providerResultTtl);
   const getBrightData = sharedCache(SERP_CACHE_TTL_MS, now, providerResultTtl);
+  const providerCooldownUntil = new Map();
+  const isCoolingDown = name => now() < (providerCooldownUntil.get(name) || 0);
+  const clearCooldown = name => { providerCooldownUntil.delete(name); };
+  const tripCooldown = (name, error) => {
+    const status = Number(error?.status || 0);
+    const msg = String(error?.message || '');
+    const isQuota = status === 429 || status === 402 || /run out of searches|quota|limit exceeded|credits/i.test(msg);
+    const retryMs = Number.isFinite(error?.retryAfterSeconds) ? Math.max(0, error.retryAfterSeconds * 1000) : 0;
+    const ms = isQuota ? Math.max(6 * 60 * 60 * 1000, retryMs) : (status >= 500 || status === 0 ? 5 * 60 * 1000 : 0);
+    if (!ms) return;
+    providerCooldownUntil.set(name, now() + ms);
+    console.warn('[cooldown]', { provider: name, minutes: Math.round(ms / 60000), status });
+  };
 
   async function serpSearch(item, zip, key) {
     const params = new URLSearchParams({ engine: 'google_shopping', q: item, gl: 'us', hl: 'en', num: '100', api_key: key });
@@ -341,7 +354,12 @@ export function createPriceFinder({
     const data = await response.json();
     const noResults = data?.search_metadata?.status === 'Success' &&
       typeof data.error === 'string' && /^Google hasn't returned any results for this query\.?$/i.test(data.error);
-    if (!data || (data.error && !noResults) || (data.search_metadata?.status && data.search_metadata.status !== 'Success') || (data.shopping_results !== undefined && !Array.isArray(data.shopping_results))) throw providerError(502);
+    if (data?.error && !noResults) {
+      const msg = String(data.error);
+      const isQuota = /run out of searches|quota|limit exceeded|credits/i.test(msg);
+      throw Object.assign(new Error(msg.slice(0, 120)), { status: isQuota ? 429 : 502 });
+    }
+    if (!data || (data.search_metadata?.status && data.search_metadata.status !== 'Success') || (data.shopping_results !== undefined && !Array.isArray(data.shopping_results))) throw providerError(502);
     return data.shopping_results || [];
   }
 
@@ -548,11 +566,12 @@ export function createPriceFinder({
       ])
     );
 
-    if (serp) {
+    if (serp && !isCoolingDown('serpapi')) {
       try {
         shopping = await (bypassCache ? serpSearch(item, cleanZip, serp) : getSerp(serpCacheKey, () => serpSearch(item, cleanZip, serp)));
         serpOK = true;
-      } catch (error) { serpError = error; }
+        clearCooldown('serpapi');
+      } catch (error) { serpError = error; tripCooldown('serpapi', error); }
     }
 
     // 1) Collect ALL matching direct offers from Shopping results per store.
@@ -581,21 +600,8 @@ export function createPriceFinder({
     };
     addShoppingMatches(shopping, stores.map((_, i) => i));
 
-    // Overflow/backup: HasData Google Shopping (1,000 credits/mo, 10 credits/call)
-    if (hasData && (!serpOK || shopping.length === 0)) {
-      try {
-        const result = await (bypassCache
-          ? (async () => { try { return { data: await hasDataSearch(item, hasData) }; } catch (error) { return { error }; } })()
-          : getHasData(itemKey, async () => { try { return { data: await hasDataSearch(item, hasData) }; } catch (error) { return { error }; } }));
-        if (result.error) throw result.error;
-        shopping = result.data;
-        hasDataOK = true;
-        addShoppingMatches(shopping, stores.map((_, i) => i));
-      } catch (error) { hasDataError = error; }
-    }
-
-    // Fallback: Bright Data SERP API Google Shopping (default zone serp_api1, Full JSON)
-    if (brightData && shopping.length === 0) {
+    // Fallback 1: Bright Data SERP API Google Shopping (default zone serp_api1, Full JSON)
+    if (brightData && !isCoolingDown('brightdata') && shopping.length === 0) {
       try {
         const bdKey = `${itemKey}|zone:${zone}|shop`;
         const result = await (bypassCache
@@ -604,12 +610,27 @@ export function createPriceFinder({
         if (result.error) throw result.error;
         shopping = result.data;
         brightDataOK = true;
+        clearCooldown('brightdata');
         addShoppingMatches(shopping, stores.map((_, i) => i));
-      } catch (error) { brightDataError = error; }
+      } catch (error) { brightDataError = error; tripCooldown('brightdata', error); }
     }
 
-    // 1a) Dedicated SerpApi engines for Walmart & Target (returns full category lists per store).
-    if (serp) {
+    // Fallback 2: HasData Google Shopping (1,000 credits/mo, 10 credits/call)
+    if (hasData && !isCoolingDown('hasdata') && shopping.length === 0) {
+      try {
+        const result = await (bypassCache
+          ? (async () => { try { return { data: await hasDataSearch(item, hasData) }; } catch (error) { return { error }; } })()
+          : getHasData(itemKey, async () => { try { return { data: await hasDataSearch(item, hasData) }; } catch (error) { return { error }; } }));
+        if (result.error) throw result.error;
+        shopping = result.data;
+        hasDataOK = true;
+        clearCooldown('hasdata');
+        addShoppingMatches(shopping, stores.map((_, i) => i));
+      } catch (error) { hasDataError = error; tripCooldown('hasdata', error); }
+    }
+
+    // 1a) Dedicated SerpApi engines for Walmart, Target, Amazon Fresh, Amazon, eBay, Uber Eats.
+    if (serp && !isCoolingDown('serpapi')) {
       const walmartIndexes = [], targetIndexes = [];
       stores.forEach((shop, index) => {
         const chainKey = normalize(shop.name);
@@ -738,7 +759,7 @@ export function createPriceFinder({
     }
 
     // 1b) If a major chain in this batch has <2 direct hits, do one cached retailer-scoped query (num=100).
-    if (serpOK && serp) {
+    if (serpOK && serp && !isCoolingDown('serpapi')) {
       const missingByChain = new Map();
       stores.forEach((shop, index) => {
         if (offersByStore[index].length >= 2) return;
@@ -863,7 +884,7 @@ export function createPriceFinder({
     });
 
     // 3b) Dedicated Bright Data site: searches for mainstream chains (5,000/mo free)
-    if (brightData) {
+    if (brightData && !isCoolingDown('brightdata')) {
       const bdGroups = new Map();
       stores.forEach((shop, index) => {
         if (offersByStore[index].length >= 5) return;
@@ -881,8 +902,9 @@ export function createPriceFinder({
           const result = await (bypassCache
             ? (async () => { try { return { data: await brightDataSearch(q, brightData, zone, { shoppingTab: false }) }; } catch (error) { return { error }; } })()
             : getBrightData(bdKey, async () => { try { return { data: await brightDataSearch(q, brightData, zone, { shoppingTab: false }) }; } catch (error) { return { error }; } }));
-          if (result.error) { console.warn('[brightdata-site]', { domain, status: result.error.status || 0 }); return; }
+          if (result.error) { console.warn('[brightdata-site]', { domain, status: result.error.status || 0 }); tripCooldown('brightdata', result.error); return; }
           brightDataOK = true;
+          clearCooldown('brightdata');
           for (const index of indexes) {
             const shop = stores[index];
             for (const entry of result.data) {
@@ -897,7 +919,7 @@ export function createPriceFinder({
     }
 
     // 3c) Dedicated Tavily domain-filtered searches for Costco & Sam's Club (1,000/mo free)
-    if (tavily) {
+    if (tavily && !isCoolingDown('tavily')) {
       const tvGroups = new Map();
       stores.forEach((shop, index) => {
         if (offersByStore[index].length >= 5) return;
@@ -914,8 +936,9 @@ export function createPriceFinder({
           const result = await (bypassCache
             ? (async () => { try { return { data: await tavilySearch(item, tavily, { includeDomains: [domain], query: `${item} price` }) }; } catch (error) { return { error }; } })()
             : getTavily(tvKey, async () => { try { return { data: await tavilySearch(item, tavily, { includeDomains: [domain], query: `${item} price` }) }; } catch (error) { return { error }; } }));
-          if (result.error) { console.warn('[tavily-site]', { domain, status: result.error.status || 0 }); return; }
+          if (result.error) { console.warn('[tavily-site]', { domain, status: result.error.status || 0 }); tripCooldown('tavily', result.error); return; }
           tavilyOK = true;
+          clearCooldown('tavily');
           for (const index of indexes) {
             const shop = stores[index];
             for (const entry of result.data) {
