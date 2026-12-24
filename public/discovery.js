@@ -378,3 +378,72 @@
     catch { body.replaceChildren(el('p', 'discovery-muted', 'Could not load product info right now.')); }
   };
 })();
+
+/* SS_LIB_OFF_PHOTOS_V11 */
+(function () {
+  var queue = [];
+  var running = false;
+  var queued = new WeakSet();
+
+  function runQueue() {
+    if (running || !queue.length) return;
+    running = true;
+    var card = queue.shift();
+    var btn = card.querySelector('.ss-off-trigger');
+    var name = (btn && (btn.getAttribute('data-name') || (btn.getAttribute('aria-label') || '').replace(/^Nutrition and details for\s+/i, ''))) ||
+               (card.querySelector('.discovery-name, h3, strong') || {}).textContent || '';
+    name = String(name || '').trim();
+    var bc = card.getAttribute('data-barcode') || (btn && btn.getAttribute('data-barcode')) || '';
+    var done = function () { setTimeout(function () { running = false; runQueue(); }, 800); };
+    if (!name || typeof window.ssFetchOff !== 'function' || card.querySelector('.ss-lib-photo')) { done(); return; }
+    window.ssFetchOff(name, bc).then(function (res) {
+      var p = res && res.product;
+      if (!p) return done();
+      if (p.code) {
+        card.setAttribute('data-barcode', p.code);
+        if (btn) btn.setAttribute('data-barcode', p.code);
+      }
+      var url = window.ssPickOffImg ? window.ssPickOffImg(p, 'front') : (p.image_front_url || '');
+      if (!url) return done();
+      var pic = card.querySelector('.discovery-picture') || card;
+      var img = document.createElement('img');
+      img.className = 'ss-lib-photo';
+      img.alt = name;
+      img.loading = 'lazy';
+      img.referrerPolicy = 'no-referrer';
+      img.onload = function () { card.classList.add('has-off-photo'); };
+      img.onerror = function () { img.remove(); };
+      img.src = url;
+      pic.appendChild(img);
+      done();
+    }).catch(done);
+  }
+
+  var io = typeof IntersectionObserver !== 'undefined'
+    ? new IntersectionObserver(function (entries) {
+        entries.forEach(function (ent) {
+          if (!ent.isIntersecting) return;
+          var card = ent.target;
+          io.unobserve(card);
+          if (queued.has(card)) return;
+          queued.add(card);
+          queue.push(card);
+          runQueue();
+        });
+      }, { rootMargin: '140px' })
+    : null;
+
+  function scan() {
+    document.querySelectorAll('.discovery-sweet').forEach(function (card) {
+      if (queued.has(card) || card.querySelector('img.ss-lib-photo')) return;
+      if (io) io.observe(card);
+      else { queued.add(card); queue.push(card); runQueue(); }
+    });
+  }
+
+  var timer = null;
+  function debouncedScan() { clearTimeout(timer); timer = setTimeout(scan, 250); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', debouncedScan);
+  else debouncedScan();
+  if (document.body) new MutationObserver(debouncedScan).observe(document.body, { childList: true, subtree: true });
+})();

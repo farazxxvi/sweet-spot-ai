@@ -215,37 +215,143 @@
 
 /* SS_OFF_MODAL_START */
 (function () {
-  if (window.__ssOffModalInit) return;
-  window.__ssOffModalInit = true;
-
-  var CACHE_PREFIX = 'ss_off_v2_';
+  var CACHE_PREFIX = 'ss_off_v3_';
   var CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  var FIELDS = 'code,product_name,brands,quantity,serving_size,selected_images,image_front_url,image_ingredients_url,image_nutrition_url,ingredients_text,ingredients_analysis_tags,labels_tags,allergens_tags,traces_tags,additives_tags,categories_tags,countries_tags,packaging,packaging_tags,nutriscore_grade,nova_group,ecoscore_grade,nutriments';
+
+  var BARCODES = {
+    'oreo cookies': '0044000032029',
+    'oreo': '0044000032029',
+    'golden oreo': '0044000032036',
+    'double stuf oreo': '0044000033439',
+    'chips ahoy! original': '0044000032234',
+    'chips ahoy! chewy': '0044000032258',
+    'biscoff cookies': '5410126006957',
+    'nutter butter': '0044000031121',
+    'pepperidge farm milano': '0014100074076',
+    'kinder bueno': '009800000555',
+    "reese’s peanut butter cups": '034000004409',
+    "reese's peanut butter cups": '034000004409',
+    'snickers': '7896423414783',
+    "m&m’s milk chocolate": '040000000310',
+    "m&m's milk chocolate": '040000000310',
+    'kit kat': '7891000248799',
+    'twix': '5000159559409',
+    'skittles': '040000001607',
+    'sour patch kids': '070462098358',
+    'haribo goldbears': '042238302410',
+    'milk': '0041383090364',
+    'whole milk': '0041383090364',
+    'pop-tarts frosted strawberry': '0038000222603',
+    'swedish fish': '0070462035964',
+    'starburst': '0040000424314',
+    'toblerone': '7614500010013',
+    'ferrero rocher': '0009800120147'
+  };
 
   function esc(v) {
     return String(v == null ? '' : v)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;')
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-
-  function cleanTag(t) {
-    return String(t || '').replace(/^[a-z]{2}:/i, '').replace(/[-_]+/g, ' ').trim();
-  }
+  function cleanTag(t) { return String(t || '').replace(/^[a-z]{2}:/i, '').replace(/[-_]+/g, ' ').trim(); }
+  function normKey(s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
 
   function cacheGet(key) {
     try {
-      var raw = localStorage.getItem(CACHE_PREFIX + key);
-      if (!raw) return null;
-      var obj = JSON.parse(raw);
+      var obj = JSON.parse(localStorage.getItem(CACHE_PREFIX + key) || 'null');
       if (!obj || (Date.now() - obj.ts) > CACHE_TTL_MS) return null;
       return obj.data;
     } catch (e) { return null; }
   }
-
   function cacheSet(key, data) {
     try {
-      localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ ts: Date.now(), data: data }));
+      if (data && data.product_name) {
+        localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ ts: Date.now(), data: data }));
+      }
     } catch (e) {}
   }
+
+  function pickImg(p, slot) {
+    if (!p) return '';
+    var sel = p.selected_images && p.selected_images[slot] && p.selected_images[slot].display;
+    if (sel) {
+      var u = sel.en || Object.values(sel)[0];
+      if (u && u.indexOf('https://') === 0) return u;
+    }
+    var f = slot === 'front' ? (p.image_front_url || p.image_url) :
+            slot === 'ingredients' ? p.image_ingredients_url : p.image_nutrition_url;
+    return (f && f.indexOf('https://') === 0) ? f : '';
+  }
+
+  function fetchJson(url, ms) {
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var t = ctrl ? setTimeout(function () { ctrl.abort(); }, ms || 10000) : null;
+    return fetch(url, { credentials: 'omit', signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) {
+        if (t) clearTimeout(t);
+        if (r.status === 429) return { __err: 'rate_limited' };
+        if (!r.ok) return { __err: 'http_' + r.status };
+        return r.json();
+      })
+      .catch(function () { if (t) clearTimeout(t); return { __err: 'network' }; });
+  }
+
+  function pickBestHit(products) {
+    if (!Array.isArray(products) || !products.length) return null;
+    return products.find(function (p) { return p && p.product_name && pickImg(p, 'front'); }) ||
+           products.find(function (p) { return p && p.product_name; }) || null;
+  }
+
+  window.ssFetchOff = function (name, barcode) {
+    var q = String(name || '').trim();
+    var bc = String(barcode || '').replace(/\D/g, '');
+    if (!bc && q) bc = BARCODES[normKey(q)] || '';
+    var ckey = bc ? ('bc:' + bc) : ('q:' + normKey(q));
+    var cached = cacheGet(ckey);
+    if (cached) return Promise.resolve({ product: cached, error: null });
+
+    var chain = [];
+    if (bc.length >= 8) {
+      chain.push(function () {
+        return fetchJson('https://world.openfoodfacts.org/api/v2/product/' + bc + '.json?fields=' + FIELDS, 9000)
+          .then(function (j) { return j && j.status === 1 && j.product ? { p: j.product } : { e: j && j.__err }; });
+      });
+      chain.push(function () {
+        return fetchJson('https://us.openfoodfacts.org/api/v2/product/' + bc + '.json?fields=' + FIELDS, 9000)
+          .then(function (j) { return j && j.status === 1 && j.product ? { p: j.product } : { e: j && j.__err }; });
+      });
+    }
+    if (q) {
+      var enc = encodeURIComponent(q);
+      chain.push(function () {
+        return fetchJson('https://world.openfoodfacts.org/cgi/search.pl?search_terms=' + enc + '&search_simple=1&action=process&json=1&page_size=3&fields=' + FIELDS, 12000)
+          .then(function (j) { var hit = j && pickBestHit(j.products); return hit ? { p: hit } : { e: j && j.__err }; });
+      });
+      chain.push(function () {
+        return fetchJson('https://us.openfoodfacts.org/cgi/search.pl?search_terms=' + enc + '&search_simple=1&action=process&json=1&page_size=3&fields=' + FIELDS, 12000)
+          .then(function (j) { var hit = j && pickBestHit(j.products); return hit ? { p: hit } : { e: j && j.__err }; });
+      });
+    }
+
+    var lastErr = null;
+    function next(i) {
+      if (i >= chain.length) return Promise.resolve({ product: null, error: lastErr });
+      return chain[i]().then(function (res) {
+        if (res && res.p) {
+          cacheSet(ckey, res.p);
+          if (res.p.code) cacheSet('bc:' + res.p.code, res.p);
+          if (q) cacheSet('q:' + normKey(q), res.p);
+          return { product: res.p, error: null };
+        }
+        if (res && res.e) lastErr = res.e;
+        return next(i + 1);
+      });
+    }
+    return next(0);
+  };
+
+  window.ssPickOffImg = pickImg;
 
   function ensureModal() {
     var m = document.getElementById('ss-off-modal');
@@ -264,7 +370,7 @@
       '</div>';
     document.body.appendChild(m);
     m.addEventListener('click', function (e) {
-      if (e.target && e.target.hasAttribute('data-ss-off-close')) closeModal();
+      if (e.target && e.target.closest('[data-ss-off-close]')) closeModal();
     });
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && m.classList.contains('is-open')) closeModal();
@@ -279,58 +385,40 @@
     m.setAttribute('aria-hidden', 'true');
   }
 
-  function openModalShell(title) {
-    var m = ensureModal();
-    var body = document.getElementById('ss-off-body');
-    body.innerHTML = '<div class="ss-off-loading">Loading Open Food Facts details for <strong>' + esc(title) + '</strong>...</div>';
-    m.classList.add('is-open');
-    m.setAttribute('aria-hidden', 'false');
-    return body;
-  }
+  function badgeHtml(label, cls) { return '<span class="ss-off-badge ' + (cls || '') + '">' + esc(label) + '</span>'; }
 
-  function pickImg(p, slot) {
-    var sel = p && p.selected_images && p.selected_images[slot] && p.selected_images[slot].display;
-    if (sel) {
-      var u = sel.en || Object.values(sel)[0];
-      if (u) return u;
-    }
-    if (slot === 'front') return p.image_front_url || p.image_url || '';
-    if (slot === 'ingredients') return p.image_ingredients_url || '';
-    if (slot === 'nutrition') return p.image_nutrition_url || '';
-    return '';
-  }
-
-  function badgeHtml(label, cls) {
-    return '<span class="ss-off-badge ' + (cls || '') + '">' + esc(label) + '</span>';
-  }
-
-  function renderProduct(body, queryName, p) {
+  function renderModal(body, queryName, res, bcArg) {
+    var p = res && res.product;
+    var err = res && res.error;
+    var offSearchUrl = 'https://world.openfoodfacts.org/cgi/search.pl?search_terms=' + encodeURIComponent(queryName);
     if (!p) {
+      var msg = err === 'rate_limited'
+        ? 'Open Food Facts is temporarily rate-limiting requests. Wait a moment and retry.'
+        : err ? 'Could not reach Open Food Facts right now (' + esc(err) + ').'
+        : 'No Open Food Facts match found yet for this item.';
       body.innerHTML =
         '<h3 class="ss-off-title">' + esc(queryName) + '</h3>' +
-        '<p class="ss-off-empty">No Open Food Facts match found yet for this item.</p>' +
-        '<div class="ss-off-actions"><button type="button" class="ss-off-search-btn" data-ss-search="' + esc(queryName) + '">Search prices</button></div>';
+        '<p class="ss-off-empty">' + msg + '</p>' +
+        '<div class="ss-off-actions">' +
+          '<button type="button" class="ss-off-search-btn" data-ss-retry="1">Retry</button>' +
+          '<button type="button" class="ss-off-copy" data-ss-search="' + esc(queryName) + '">Search prices</button>' +
+          '<a class="ss-off-ext" href="' + esc(offSearchUrl) + '" target="_blank" rel="noopener">Open Food Facts ↗</a>' +
+        '</div>';
+      var rbtn = body.querySelector('[data-ss-retry]');
+      if (rbtn) rbtn.addEventListener('click', function () { window.openProductInfo(queryName, bcArg || ''); });
       bindActions(body);
       return;
     }
 
     var name = p.product_name || queryName;
-    var brand = p.brands || '';
-    var qty = p.quantity || '';
-    var serving = p.serving_size || '';
     var barcode = p.code || '';
     var front = pickImg(p, 'front');
     var ingImg = pickImg(p, 'ingredients');
     var nutImg = pickImg(p, 'nutrition');
-
     var scores = [];
-    if (p.nutriscore_grade && /^[a-e]$/i.test(p.nutriscore_grade)) {
-      scores.push(badgeHtml('Nutri-Score ' + p.nutriscore_grade.toUpperCase(), 'ss-off-ns-' + p.nutriscore_grade.toLowerCase()));
-    }
+    if (p.nutriscore_grade && /^[a-e]$/i.test(p.nutriscore_grade)) scores.push(badgeHtml('Nutri-Score ' + p.nutriscore_grade.toUpperCase(), 'ss-off-ns-' + p.nutriscore_grade.toLowerCase()));
     if (p.nova_group) scores.push(badgeHtml('NOVA ' + p.nova_group, 'ss-off-nova'));
-    if (p.ecoscore_grade && /^[a-e]$/i.test(p.ecoscore_grade)) {
-      scores.push(badgeHtml('Eco-Score ' + p.ecoscore_grade.toUpperCase(), 'ss-off-eco-' + p.ecoscore_grade.toLowerCase()));
-    }
+    if (p.ecoscore_grade && /^[a-e]$/i.test(p.ecoscore_grade)) scores.push(badgeHtml('Eco-Score ' + p.ecoscore_grade.toUpperCase(), 'ss-off-eco-' + p.ecoscore_grade.toLowerCase()));
 
     var tags = (p.ingredients_analysis_tags || []).map(String);
     var diet = [];
@@ -347,7 +435,6 @@
     var categories = (p.categories_tags || []).slice(0, 6).map(cleanTag).filter(Boolean);
     var countries = (p.countries_tags || []).slice(0, 6).map(cleanTag).filter(Boolean);
     var packaging = p.packaging || (p.packaging_tags || []).slice(0, 6).map(cleanTag).join(', ');
-
     var nut = p.nutriments || {};
     var rows = [
       ['Calories', nut['energy-kcal_100g'], 'kcal', nut['energy-kcal_serving']],
@@ -362,35 +449,26 @@
     ].filter(function (r) { return r[1] != null || r[3] != null; });
 
     var html = '<div class="ss-off-head">' +
-      (front ? '<img class="ss-off-hero" src="' + esc(front) + '" alt="' + esc(name) + '" loading="lazy">' : '<div class="ss-off-hero ss-off-noimg">No photo</div>') +
+      (front ? '<img class="ss-off-hero" src="' + esc(front) + '" alt="' + esc(name) + '" loading="lazy" referrerpolicy="no-referrer">' : '<div class="ss-off-hero ss-off-noimg">No photo</div>') +
       '<div class="ss-off-meta">' +
         '<h3 class="ss-off-title">' + esc(name) + '</h3>' +
-        (brand || qty ? '<div class="ss-off-sub">' + esc([brand, qty].filter(Boolean).join(' · ')) + '</div>' : '') +
+        (p.brands || p.quantity ? '<div class="ss-off-sub">' + esc([p.brands, p.quantity].filter(Boolean).join(' · ')) + '</div>' : '') +
         (barcode ? '<div class="ss-off-barcode">Barcode: <code>' + esc(barcode) + '</code> <button type="button" class="ss-off-copy" data-ss-copy="' + esc(barcode) + '">Copy</button></div>' : '') +
         (scores.length ? '<div class="ss-off-badges">' + scores.join('') + '</div>' : '') +
         (diet.length ? '<div class="ss-off-badges">' + diet.join('') + '</div>' : '') +
       '</div></div>';
-
     if (rows.length) {
-      html += '<div class="ss-off-sec"><h4>Nutrition ' + (serving ? '(per 100g / ' + esc(serving) + ')' : '(per 100g)') + '</h4><table class="ss-off-table"><thead><tr><th>Nutrient</th><th>100g</th><th>Serving</th></tr></thead><tbody>' +
-        rows.map(function (r) {
-          return '<tr><td>' + esc(r[0]) + '</td><td>' + (r[1] != null ? esc(r[1]) + ' ' + r[2] : '—') + '</td><td>' + (r[3] != null ? esc(r[3]) + ' ' + r[2] : '—') + '</td></tr>';
-        }).join('') + '</tbody></table></div>';
+      html += '<div class="ss-off-sec"><h4>Nutrition ' + (p.serving_size ? '(per 100g / ' + esc(p.serving_size) + ')' : '(per 100g)') + '</h4><table class="ss-off-table"><thead><tr><th>Nutrient</th><th>100g</th><th>Serving</th></tr></thead><tbody>' +
+        rows.map(function (r) { return '<tr><td>' + esc(r[0]) + '</td><td>' + (r[1] != null ? esc(r[1]) + ' ' + r[2] : '—') + '</td><td>' + (r[3] != null ? esc(r[3]) + ' ' + r[2] : '—') + '</td></tr>'; }).join('') + '</tbody></table></div>';
     }
     if (allergens.length || traces.length) {
       html += '<div class="ss-off-sec"><h4>Allergens &amp; Traces</h4>' +
         (allergens.length ? '<p><strong>Contains:</strong> ' + esc(allergens.join(', ')) + '</p>' : '') +
         (traces.length ? '<p><strong>May contain:</strong> ' + esc(traces.join(', ')) + '</p>' : '') + '</div>';
     }
-    if (p.ingredients_text) {
-      html += '<div class="ss-off-sec"><h4>Ingredients</h4><p>' + esc(p.ingredients_text) + '</p></div>';
-    }
-    if (additives.length) {
-      html += '<div class="ss-off-sec"><h4>Additives</h4><p>' + esc(additives.join(', ')) + '</p></div>';
-    }
-    if (labels.length) {
-      html += '<div class="ss-off-sec"><h4>Labels</h4><div class="ss-off-badges">' + labels.map(function (l) { return badgeHtml(l, ''); }).join('') + '</div></div>';
-    }
+    if (p.ingredients_text) html += '<div class="ss-off-sec"><h4>Ingredients</h4><p>' + esc(p.ingredients_text) + '</p></div>';
+    if (additives.length) html += '<div class="ss-off-sec"><h4>Additives</h4><p>' + esc(additives.join(', ')) + '</p></div>';
+    if (labels.length) html += '<div class="ss-off-sec"><h4>Labels</h4><div class="ss-off-badges">' + labels.map(function (l) { return badgeHtml(l, ''); }).join('') + '</div></div>';
     if (categories.length || countries.length || packaging) {
       html += '<div class="ss-off-sec"><h4>Details &amp; Packaging</h4>' +
         (packaging ? '<p><strong>Packaging:</strong> ' + esc(packaging) + '</p>' : '') +
@@ -399,13 +477,12 @@
     }
     if (ingImg || nutImg) {
       html += '<div class="ss-off-sec"><h4>Label Photos</h4><div class="ss-off-thumbs">' +
-        (ingImg ? '<a href="' + esc(ingImg) + '" target="_blank" rel="noopener"><img src="' + esc(ingImg) + '" alt="Ingredients label"><span>Ingredients</span></a>' : '') +
-        (nutImg ? '<a href="' + esc(nutImg) + '" target="_blank" rel="noopener"><img src="' + esc(nutImg) + '" alt="Nutrition label"><span>Nutrition</span></a>' : '') +
+        (ingImg ? '<a href="' + esc(ingImg) + '" target="_blank" rel="noopener"><img src="' + esc(ingImg) + '" alt="Ingredients label" referrerpolicy="no-referrer"><span>Ingredients</span></a>' : '') +
+        (nutImg ? '<a href="' + esc(nutImg) + '" target="_blank" rel="noopener"><img src="' + esc(nutImg) + '" alt="Nutrition label" referrerpolicy="no-referrer"><span>Nutrition</span></a>' : '') +
       '</div></div>';
     }
     html += '<div class="ss-off-actions"><button type="button" class="ss-off-search-btn" data-ss-search="' + esc(queryName) + '">Search prices</button>' +
       (barcode ? ' <a class="ss-off-ext" href="https://world.openfoodfacts.org/product/' + encodeURIComponent(barcode) + '" target="_blank" rel="noopener">Open Food Facts ↗</a>' : '') + '</div>';
-
     body.innerHTML = html;
     bindActions(body);
   }
@@ -415,8 +492,7 @@
       btn.addEventListener('click', function () {
         var val = btn.getAttribute('data-ss-copy') || '';
         if (navigator.clipboard && val) navigator.clipboard.writeText(val).catch(function () {});
-        var old = btn.textContent;
-        btn.textContent = 'Copied!';
+        var old = btn.textContent; btn.textContent = 'Copied!';
         setTimeout(function () { btn.textContent = old; }, 1200);
       });
     });
@@ -424,7 +500,7 @@
       btn.addEventListener('click', function () {
         var q = btn.getAttribute('data-ss-search') || '';
         closeModal();
-        var input = document.getElementById('search-input') || document.querySelector('input[type="search"]');
+        var input = document.getElementById('search-input') || document.getElementById('item') || document.querySelector('input[type="search"]');
         if (input && q) {
           input.value = q;
           input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -434,47 +510,31 @@
     });
   }
 
-  function fetchOff(name, barcode) {
-    var key = (barcode ? 'bc:' + barcode : 'q:' + String(name || '').toLowerCase().trim());
-    var cached = cacheGet(key);
-    if (cached !== null) return Promise.resolve(cached);
-
-    var url = barcode
-      ? 'https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(barcode) + '.json'
-      : 'https://world.openfoodfacts.org/cgi/search.pl?search_terms=' + encodeURIComponent(name) + '&search_simple=1&action=process&json=1&page_size=1';
-
-    return fetch(url)
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) {
-        var prod = null;
-        if (j) prod = barcode ? (j.status === 1 ? j.product : null) : ((j.products && j.products[0]) || null);
-        cacheSet(key, prod);
-        return prod;
-      })
-      .catch(function () { return null; });
-  }
-
   window.openProductInfo = function (name, barcode) {
     var q = String(name || '').trim();
     if (!q && !barcode) return;
-    var body = openModalShell(q || barcode);
-    fetchOff(q, barcode || '').then(function (prod) {
-      renderProduct(body, q || (prod && prod.product_name) || barcode, prod);
-    });
+    var m = ensureModal();
+    var body = document.getElementById('ss-off-body');
+    body.innerHTML = '<div class="ss-off-loading">Loading Open Food Facts details for <strong>' + esc(q || barcode) + '</strong>...</div>';
+    m.classList.add('is-open'); m.setAttribute('aria-hidden', 'false');
+    window.ssFetchOff(q, barcode || '').then(function (res) { renderModal(body, q || barcode, res, barcode); });
   };
 
-  document.addEventListener('click', function (e) {
-    var btn = e.target.closest('.ss-off-trigger, .ss-info-btn, .ss-option-name');
-    if (!btn) return;
-    if (btn.tagName === 'A' && btn.classList.contains('ss-option-name')) return;
-    var name = btn.getAttribute('data-name') || btn.getAttribute('data-product') ||
-      (btn.getAttribute('aria-label') || '').replace(/^Nutrition and details for\s+/i, '').trim() ||
-      (btn.textContent || '').trim();
-    var barcode = btn.getAttribute('data-barcode') || '';
-    if (!name && !barcode) return;
-    e.preventDefault();
-    e.stopPropagation();
-    window.openProductInfo(name, barcode);
-  }, true);
+  if (!window.__ssOffClickBound) {
+    window.__ssOffClickBound = true;
+    document.addEventListener('click', function (e) {
+      var btn = e.target.closest('.ss-off-trigger, .ss-info-btn, .ss-option-name');
+      if (!btn) return;
+      if (btn.tagName === 'A' && btn.classList.contains('ss-option-name')) return;
+      var card = btn.closest('.discovery-sweet');
+      var name = btn.getAttribute('data-name') || btn.getAttribute('data-product') ||
+        (btn.getAttribute('aria-label') || '').replace(/^Nutrition and details for\s+/i, '').trim() ||
+        (btn.textContent || '').trim();
+      var barcode = btn.getAttribute('data-barcode') || (card && card.getAttribute('data-barcode')) || '';
+      if (!name && !barcode) return;
+      e.preventDefault(); e.stopPropagation();
+      window.openProductInfo(name, barcode);
+    }, true);
+  }
 })();
 /* SS_OFF_MODAL_END */
