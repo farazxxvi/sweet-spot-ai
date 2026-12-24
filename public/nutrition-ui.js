@@ -642,3 +642,114 @@
   else debounced();
   if (document.body) new MutationObserver(debounced).observe(document.body, { childList: true, subtree: true });
 })();
+
+/* SS_OFF_V2_SAL_PATCH_V18 */
+(function () {
+  var CACHE_PREFIX = 'ss_off_v5_';
+  var CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  var FIELDS = 'code,product_name,brands,quantity,serving_size,selected_images,image_front_url,image_ingredients_url,image_nutrition_url,ingredients_text,ingredients_analysis_tags,labels_tags,allergens_tags,traces_tags,additives_tags,categories_tags,countries_tags,packaging,packaging_tags,nutriscore_grade,nova_group,ecoscore_grade,nutriments';
+
+  function normKey(s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+  function cacheGet(k) {
+    try {
+      var o = JSON.parse(localStorage.getItem(CACHE_PREFIX + k) || 'null');
+      return (!o || (Date.now() - o.ts) > CACHE_TTL_MS) ? null : o.data;
+    } catch (e) { return null; }
+  }
+  function cacheSet(k, d) {
+    try {
+      if (d && d.product && d.product.product_name) {
+        localStorage.setItem(CACHE_PREFIX + k, JSON.stringify({ ts: Date.now(), data: d }));
+      }
+    } catch (e) {}
+  }
+  function fetchJson(url, ms) {
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var t = ctrl ? setTimeout(function () { ctrl.abort(); }, ms || 9000) : null;
+    return fetch(url, { credentials: 'omit', signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) {
+        if (t) clearTimeout(t);
+        if (r.status === 429) return { __err: 'rate_limited' };
+        if (!r.ok) return { __err: 'http_' + r.status };
+        return r.json();
+      })
+      .catch(function () { if (t) clearTimeout(t); return { __err: 'network' }; });
+  }
+  function fetchByBarcodeV2(bc) {
+    var code = String(bc || '').replace(/\D/g, '');
+    if (code.length < 8) return Promise.resolve({ p: null, e: null });
+    return fetchJson('https://world.openfoodfacts.org/api/v2/product/' + code + '.json?fields=' + FIELDS, 9000)
+      .then(function (j) {
+        if (j && j.status === 1 && j.product) return { p: j.product, e: null };
+        var e1 = j && j.__err;
+        return fetchJson('https://us.openfoodfacts.org/api/v2/product/' + code + '.json?fields=' + FIELDS, 9000)
+          .then(function (j2) {
+            if (j2 && j2.status === 1 && j2.product) return { p: j2.product, e: null };
+            return { p: null, e: (j2 && j2.__err) || e1 };
+          });
+      });
+  }
+  function pickBestHit(hits) {
+    if (!Array.isArray(hits) || !hits.length) return null;
+    return hits.find(function (h) { return h && h.code && h.product_name && (h.image_front_url || (h.selected_images && h.selected_images.front)); }) ||
+           hits.find(function (h) { return h && h.code && h.product_name; }) ||
+           hits.find(function (h) { return h && h.code; }) || hits[0];
+  }
+  function buildQueries(raw) {
+    var gen = typeof window.generalizeOffQuery === 'function' ? window.generalizeOffQuery(raw) : raw;
+    var out = [];
+    function push(q) {
+      var k = normKey(q);
+      if (k && !out.some(function (x) { return normKey(x) === k; })) out.push(q.trim());
+    }
+    push(gen || raw);
+    var words = String(gen || raw || '').trim().split(/\s+/).filter(Boolean);
+    if (words.length > 4) push(words.slice(0, 4).join(' '));
+    if (words.length > 2) push(words.slice(0, Math.min(3, words.length)).join(' '));
+    return out;
+  }
+
+  window.ssFetchOff = function (name, barcode) {
+    var raw = String(name || '').trim();
+    var clean = (typeof window.generalizeOffQuery === 'function' ? window.generalizeOffQuery(raw) : raw) || raw;
+    var bc = String(barcode || '').replace(/\D/g, '');
+    var ckey = bc.length >= 8 ? ('bc:' + bc) : ('q:' + normKey(clean));
+    var cached = cacheGet(ckey);
+    if (cached) return Promise.resolve(cached);
+
+    var start = bc.length >= 8 ? fetchByBarcodeV2(bc) : Promise.resolve({ p: null, e: null });
+    return start.then(function (r0) {
+      if (r0.p) {
+        var out0 = { product: r0.p, error: null, matchedQuery: raw || bc, generalized: false };
+        cacheSet(ckey, out0); cacheSet('bc:' + (r0.p.code || bc), out0);
+        return out0;
+      }
+      var queries = buildQueries(raw);
+      var lastErr = r0.e || null;
+      function tryQ(i) {
+        if (i >= queries.length) return Promise.resolve({ product: null, error: lastErr, matchedQuery: null, generalized: false });
+        var q = queries[i];
+        var isGen = normKey(q) !== normKey(raw);
+        var url = 'https://search.openfoodfacts.org/search?q=' + encodeURIComponent(q) + '&page_size=3';
+        return fetchJson(url, 9000).then(function (j) {
+          if (j && j.__err) { lastErr = j.__err; return tryQ(i + 1); }
+          var hit = j && pickBestHit(j.hits || j.products);
+          if (!hit) return tryQ(i + 1);
+          var hitCode = String(hit.code || '').replace(/\D/g, '');
+          if (hitCode.length >= 8) {
+            return fetchByBarcodeV2(hitCode).then(function (full) {
+              var prod = full.p || hit;
+              var out = { product: prod, error: null, matchedQuery: q, generalized: isGen };
+              cacheSet(ckey, out); cacheSet('bc:' + hitCode, out); cacheSet('q:' + normKey(clean), out);
+              return out;
+            });
+          }
+          var outFallback = { product: hit, error: null, matchedQuery: q, generalized: isGen };
+          cacheSet(ckey, outFallback);
+          return outFallback;
+        });
+      }
+      return tryQ(0);
+    });
+  };
+})();
