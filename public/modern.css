@@ -295,3 +295,19 @@ html[data-color-scheme=dark] .ss-off-snap-label { color: #d8c2d4; }
 
 /* SS_OFF_BARCODE_SVG */
 .ss-off-barcode-svg { display: block; max-width: 220px; width: 100%; height: auto; margin: 6px 0 8px; padding: 6px 8px; background: #fff; border-radius: 8px; border: 1px solid rgba(128,128,140,.22); }
+
+/* SS_OFF_PICKER_V20 */
+.ss-off-picker { margin: 10px 0 12px; padding: 8px 0; border-top: 1px solid rgba(128,128,140,.18); border-bottom: 1px solid rgba(128,128,140,.18); }
+.ss-off-picker-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; opacity: .7; margin-bottom: 6px; }
+.ss-off-picker-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.ss-off-pick {
+  display: flex; align-items: center; gap: 6px; min-width: 150px; max-width: 210px;
+  padding: 5px 8px; border-radius: 10px; border: 1px solid rgba(128,128,140,.28);
+  background: transparent; color: inherit; cursor: pointer; text-align: left; flex-shrink: 0;
+}
+.ss-off-pick:hover { border-color: #2563eb; background: rgba(37,99,235,.06); }
+.ss-off-pick.is-active { border-color: #2563eb; background: rgba(37,99,235,.12); font-weight: 600; }
+.ss-off-pick img { width: 32px; height: 32px; object-fit: contain; background: #fff; border-radius: 6px; flex-shrink: 0; }
+.ss-off-pick-text { display: flex; flex-direction: column; overflow: hidden; line-height: 1.2; }
+.ss-off-pick-name { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ss-off-pick-sub { font-size: 10px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

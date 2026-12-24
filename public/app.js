@@ -527,3 +527,23 @@ renderHistory();
   else debounced();
   if (document.body) new MutationObserver(debounced).observe(document.body, { childList: true, subtree: true });
 })();
+
+/* SS_PRICE_RELEVANCE_GUARD_V20 */
+(function () {
+  var NOISE_RE = /(?:\/blog\/|\/recipes?\/|\/news\/|\/article|\/review|\/wiki|allrecipes\.com|foodnetwork\.com|delish\.com|epicurious\.com|seriouseats\.com|reddit\.com|youtube\.com|pinterest\.com|tiktok\.com)/i;
+  function filterNoise() {
+    document.querySelectorAll('li.ss-option-row').forEach(function (row) {
+      var a = row.querySelector('a[href]');
+      if (!a) return;
+      var href = a.getAttribute('href') || '';
+      if (NOISE_RE.test(href) && row.style.display !== 'none') {
+        row.style.display = 'none';
+      }
+    });
+  }
+  var t = null;
+  function debounced() { clearTimeout(t); t = setTimeout(filterNoise, 220); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', debounced);
+  else debounced();
+  if (document.body) new MutationObserver(debounced).observe(document.body, { childList: true, subtree: true });
+})();

@@ -914,3 +914,130 @@
     });
   };
 })();
+
+/* SS_OFF_US_PICKER_V20 */
+(function () {
+  var CACHE_PREFIX = 'ss_off_v7_';
+  var TTL = 7 * 24 * 60 * 60 * 1000;
+  var FIELDS = 'code,product_name,brands,quantity,serving_size,selected_images,image_front_url,image_ingredients_url,image_nutrition_url,ingredients_text,ingredients_analysis_tags,labels_tags,allergens_tags,traces_tags,additives_tags,categories_tags,countries_tags,packaging,packaging_tags,nutriscore_grade,nova_group,ecoscore_grade,nutriments';
+  var STOP = { the:1, and:1, with:1, for:1, from:1, style:1, flavor:1, original:1, classic:1, brand:1, fresh:1, pack:1, count:1, size:1, oz:1, lb:1, ct:1, in:1, of:1, by:1, a:1, an:1 };
+
+  function norm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9\s]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function toks(s) { return norm(s).split(' ').filter(function (w) { return w.length >= 3 && !STOP[w]; }); }
+  function esc(v) { return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function thumb(p) {
+    var sel = p && p.selected_images && p.selected_images.front && p.selected_images.front.display;
+    var u = sel ? (sel.en || Object.values(sel)[0]) : (p && (p.image_front_url || p.image_url));
+    return (typeof u === 'string' && u.indexOf('https://') === 0) ? u : '';
+  }
+  function isUS(p) {
+    var c = (p && p.countries_tags) || [];
+    return c.some(function (t) { return /united-states|en:us\b/i.test(String(t)); });
+  }
+  function score(q, p) {
+    var qt = toks(q);
+    if (!qt.length || !p || !p.product_name) return 0;
+    var hay = norm([p.product_name, p.brands, (p.categories_tags || []).join(' ')].join(' '));
+    var hs = {}; hay.split(' ').forEach(function (w) { if (w) hs[w] = 1; });
+    var matched = 0;
+    qt.forEach(function (t) { if (hs[t] || (t.length >= 4 && hay.indexOf(t) !== -1)) matched++; });
+    if (matched === 0) return 0;
+    if (qt.length >= 3 && matched < 2) return 0;
+    var sc = matched / qt.length;
+    if (isUS(p)) sc += 0.35;
+    if (thumb(p)) sc += 0.15;
+    if (norm(p.product_name).indexOf(norm(q)) !== -1) sc += 0.25;
+    return sc;
+  }
+  function fetchJson(url, ms) {
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var t = ctrl ? setTimeout(function () { ctrl.abort(); }, ms || 9000) : null;
+    return fetch(url, { credentials: 'omit', signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { if (t) clearTimeout(t); if (!r.ok) return { __err: r.status === 429 ? 'rate_limited' : 'http_' + r.status }; return r.json(); })
+      .catch(function () { if (t) clearTimeout(t); return { __err: 'network' }; });
+  }
+  function hydrateV2(bc) {
+    var code = String(bc || '').replace(/\D/g, '');
+    if (code.length < 8) return Promise.resolve(null);
+    return fetchJson('https://world.openfoodfacts.org/api/v2/product/' + code + '.json?fields=' + FIELDS, 9000)
+      .then(function (j) { return (j && j.status === 1 && j.product) ? j.product : null; });
+  }
+  function cGet(k) { try { var o = JSON.parse(localStorage.getItem(CACHE_PREFIX + k) || 'null'); return (!o || Date.now() - o.ts > TTL) ? null : o.data; } catch (e) { return null; } }
+  function cSet(k, d) { try { localStorage.setItem(CACHE_PREFIX + k, JSON.stringify({ ts: Date.now(), data: d })); } catch (e) {} }
+
+  function searchCandidates(raw) {
+    var gen = (typeof window.generalizeOffQuery === 'function' ? window.generalizeOffQuery(raw) : raw) || raw;
+    var ck = 'cands:' + norm(gen);
+    var cached = cGet(ck);
+    if (cached) return Promise.resolve(cached);
+    var q = encodeURIComponent(gen);
+    // Query US-filtered first, then global if <2 good matches
+    return fetchJson('https://search.openfoodfacts.org/search?q=' + q + '&countries_tags_en=united-states&page_size=8', 9000)
+      .then(function (j1) {
+        var hits1 = (j1 && (j1.hits || j1.products)) || [];
+        var scored1 = hits1.map(function (h) { return { h: h, s: score(gen, h) }; }).filter(function (x) { return x.s >= 0.45; });
+        if (scored1.length >= 2) return scored1;
+        return fetchJson('https://search.openfoodfacts.org/search?q=' + q + '&page_size=8', 9000)
+          .then(function (j2) {
+            var hits2 = (j2 && (j2.hits || j2.products)) || [];
+            var seen = {};
+            var all = [];
+            scored1.concat(hits2.map(function (h) { return { h: h, s: score(gen, h) }; }).filter(function (x) { return x.s >= 0.45; })).forEach(function (x) {
+              var id = x.h.code || norm(x.h.product_name);
+              if (id && !seen[id]) { seen[id] = 1; all.push(x); }
+            });
+            return all;
+          });
+      })
+      .then(function (list) {
+        list.sort(function (a, b) { return b.s - a.s; });
+        var top = list.slice(0, 5).map(function (x) { return x.h; });
+        var out = { query: gen, items: top };
+        if (top.length) cSet(ck, out);
+        return out;
+      });
+  }
+
+  function injectPicker(rawQuery, activeCode) {
+    var body = document.getElementById('ss-off-body');
+    var modal = document.getElementById('ss-off-modal');
+    if (!body || !modal || !modal.classList.contains('is-open')) return;
+    if (body.querySelector('.ss-off-picker')) return;
+    searchCandidates(rawQuery).then(function (res) {
+      if (!res.items || res.items.length < 2) return;
+      if (body.querySelector('.ss-off-picker')) return;
+      var wrap = document.createElement('div');
+      wrap.className = 'ss-off-picker';
+      wrap.innerHTML = '<div class="ss-off-picker-label">Did you mean? (' + res.items.length + ' matches)</div><div class="ss-off-picker-row"></div>';
+      var row = wrap.querySelector('.ss-off-picker-row');
+      res.items.forEach(function (item) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ss-off-pick' + (activeCode && item.code === activeCode ? ' is-active' : '');
+        var img = thumb(item);
+        b.innerHTML = (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') +
+          '<span class="ss-off-pick-text"><span class="ss-off-pick-name">' + esc(item.product_name || 'Item') + '</span>' +
+          '<span class="ss-off-pick-sub">' + esc([item.brands, item.quantity].filter(Boolean).join(' · ') || (isUS(item) ? 'US' : '')) + '</span></span>';
+        b.addEventListener('click', function () {
+          if (typeof window.openProductInfo === 'function') {
+            window.openProductInfo(item.product_name || rawQuery, item.code || '');
+          }
+        });
+        row.appendChild(b);
+      });
+      var head = body.querySelector('.ss-off-head');
+      if (head) head.insertAdjacentElement('afterend', wrap);
+      else body.appendChild(wrap);
+    });
+  }
+
+  // Hook openProductInfo so picker renders after modal loads
+  var origOpen = window.openProductInfo;
+  if (typeof origOpen === 'function') {
+    window.openProductInfo = function (name, barcode) {
+      origOpen.call(this, name, barcode);
+      setTimeout(function () { injectPicker(name, barcode); }, 700);
+      setTimeout(function () { injectPicker(name, barcode); }, 1800);
+    };
+  }
+})();

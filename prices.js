@@ -1,3 +1,8 @@
+
+/* SS_NOISE_DOMAINS_V20 */
+const SS_NOISE_URL_RE = /(?:\/blog\/|\/recipes?\/|\/news\/|\/article|\/review|\/wiki|allrecipes\.com|foodnetwork\.com|delish\.com|epicurious\.com|seriouseats\.com|reddit\.com|youtube\.com|pinterest\.com|tiktok\.com|wikipedia\.org)/i;
+function isNoiseResultUrl(url) { return SS_NOISE_URL_RE.test(String(url || '')); }
+
 // Search results are treated as untrusted data. Only a matching retailer's own
 // product page and an explicitly reported price can be presented to visitors.
 import { fetchOpenPrices } from './prices/adapters/openPrices.js';
@@ -147,6 +152,7 @@ function explicitPrice(result) {
 }
 
 function priceFromSnippet(text) {
+  if (text && typeof text === 'object' && isNoiseResultUrl(text.url || text.link)) return null;
   const s = typeof text === 'object' && text !== null
     ? [text.title, text.snippet, text.content, text.description, text.text, text.raw_content, text.price].filter(Boolean).join(' ')
     : String(text || '');
