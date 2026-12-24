@@ -271,3 +271,24 @@ html[data-color-scheme=dark] .ss-off-snap-label { color: #d8c2d4; }
 }
 .discovery-sweet.has-off-photo .discovery-picture-emoji,
 .discovery-sweet.has-off-photo .discovery-emoji { opacity: 0; }
+
+/* SS_OFF_ROW_BTN_V12 */
+.ss-off-row-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; margin-left: 6px; padding: 0;
+  border-radius: 999px; border: 1px solid rgba(37,99,235,.4);
+  background: rgba(37,99,235,.1); color: #2563eb;
+  font-size: 12px; font-weight: 700; line-height: 1;
+  cursor: pointer; vertical-align: middle; flex-shrink: 0;
+  transition: background .15s ease, transform .15s ease;
+}
+.ss-off-row-btn:hover { background: #2563eb; color: #fff; transform: scale(1.08); }
+.ss-off-source-badge {
+  display: inline-block; padding: 2px 8px; margin-bottom: 6px;
+  border-radius: 999px; font-size: 11px; font-weight: 700;
+  letter-spacing: .02em; background: rgba(16,185,129,.14); color: #047857;
+  border: 1px solid rgba(16,185,129,.35);
+}
+.ss-off-match-note {
+  margin: 4px 0 8px; font-size: 12px; opacity: .82; font-style: italic;
+}

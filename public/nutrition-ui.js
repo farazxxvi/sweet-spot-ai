@@ -215,37 +215,24 @@
 
 /* SS_OFF_MODAL_START */
 (function () {
-  var CACHE_PREFIX = 'ss_off_v3_';
+  var CACHE_PREFIX = 'ss_off_v4_';
   var CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
   var FIELDS = 'code,product_name,brands,quantity,serving_size,selected_images,image_front_url,image_ingredients_url,image_nutrition_url,ingredients_text,ingredients_analysis_tags,labels_tags,allergens_tags,traces_tags,additives_tags,categories_tags,countries_tags,packaging,packaging_tags,nutriscore_grade,nova_group,ecoscore_grade,nutriments';
 
   var BARCODES = {
-    'oreo cookies': '0044000032029',
-    'oreo': '0044000032029',
-    'golden oreo': '0044000032036',
-    'double stuf oreo': '0044000033439',
-    'chips ahoy! original': '0044000032234',
-    'chips ahoy! chewy': '0044000032258',
-    'biscoff cookies': '5410126006957',
-    'nutter butter': '0044000031121',
-    'pepperidge farm milano': '0014100074076',
-    'kinder bueno': '009800000555',
-    "reese’s peanut butter cups": '034000004409',
-    "reese's peanut butter cups": '034000004409',
-    'snickers': '7896423414783',
-    "m&m’s milk chocolate": '040000000310',
-    "m&m's milk chocolate": '040000000310',
-    'kit kat': '7891000248799',
-    'twix': '5000159559409',
-    'skittles': '040000001607',
-    'sour patch kids': '070462098358',
-    'haribo goldbears': '042238302410',
-    'milk': '0041383090364',
-    'whole milk': '0041383090364',
-    'pop-tarts frosted strawberry': '0038000222603',
-    'swedish fish': '0070462035964',
-    'starburst': '0040000424314',
-    'toblerone': '7614500010013',
+    'oreo cookies': '0044000032029', 'oreo': '0044000032029',
+    'golden oreo': '0044000032036', 'double stuf oreo': '0044000033439',
+    'chips ahoy! original': '0044000032234', 'chips ahoy! chewy': '0044000032258',
+    'biscoff cookies': '5410126006957', 'nutter butter': '0044000031121',
+    'pepperidge farm milano': '0014100074076', 'kinder bueno': '009800000555',
+    "reese’s peanut butter cups": '034000004409', "reese's peanut butter cups": '034000004409',
+    'snickers': '7896423414783', "m&m’s milk chocolate": '040000000310',
+    "m&m's milk chocolate": '040000000310', 'kit kat': '7891000248799',
+    'twix': '5000159559409', 'skittles': '040000001607',
+    'sour patch kids': '070462098358', 'haribo goldbears': '042238302410',
+    'milk': '0041383090364', 'whole milk': '0041383090364',
+    'pop-tarts frosted strawberry': '0038000222603', 'swedish fish': '0070462035964',
+    'starburst': '0040000424314', 'toblerone': '7614500010013',
     'ferrero rocher': '0009800120147'
   };
 
@@ -257,6 +244,35 @@
   function cleanTag(t) { return String(t || '').replace(/^[a-z]{2}:/i, '').replace(/[-_]+/g, ' ').trim(); }
   function normKey(s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
 
+  function generalizeOffQuery(raw) {
+    var s = String(raw || '');
+    s = s.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ');
+    s = s.replace(/\s+(?:at|from|sold by|on)\s+(?:walmart|target|amazon(?:\s+fresh)?|ebay|uber\s*eats|instacart|doordash|stop\s*&\s*shop|shoprite|aldi|lidl|costco|cvs|walgreens|king\s*kullen|whole\s*foods|trader\s*joe'?s|7-?eleven|meat\s*farms).*$/i, '');
+    s = s.replace(/\s*[\-|–—•|:]\s*(?:walmart|target|amazon(?:\s+fresh)?|ebay|uber\s*eats|instacart|doordash|stop\s*&\s*shop|shoprite|aldi|lidl|costco|cvs|walgreens|king\s*kullen|whole\s*foods|trader\s*joe'?s|7-?eleven|meat\s*farms).*$/i, '');
+    s = s.replace(/\b(?:pack\s+of\s+\d+|\d+\s*[- ]?(?:pack|pk|ct|count|cans?|bottles?|bars?|boxes?|bags?|oz|fl\.?\s*oz|fluid\s+ounces?|ounces?|lb|lbs|pounds?|g|kg|ml|l|liters?|gal|gallon|qt|pt)\b)/gi, ' ');
+    s = s.replace(/\b(?:family|party|mega|value|bonus|share|king|fun|snack|travel|club|bulk|economy|giant|jumbo|super)\s+size\b/gi, ' ');
+    s = s.replace(/\b(?:value\s+pack|variety\s+pack|twin\s+pack|multi[- ]?pack|single\s+serve|half\s+gallon|resealable|limited\s+edition|new\s+look)\b/gi, ' ');
+    s = s.replace(/[^\w\s'&!+-]/g, ' ').replace(/\s+/g, ' ').trim();
+    return s;
+  }
+
+  function buildCandidates(raw) {
+    var clean = generalizeOffQuery(raw);
+    var out = [];
+    function push(q) {
+      var k = normKey(q);
+      if (!k) return;
+      if (!out.some(function (x) { return normKey(x) === k; })) out.push(q.trim());
+    }
+    if (clean) push(clean);
+    var words = clean ? clean.split(/\s+/).filter(Boolean) : [];
+    if (words.length > 4) push(words.slice(0, 4).join(' '));
+    if (words.length > 3) push(words.slice(0, 3).join(' '));
+    if (words.length > 2) push(words.slice(0, 2).join(' '));
+    if (!out.length && String(raw || '').trim()) push(String(raw).trim());
+    return out;
+  }
+
   function cacheGet(key) {
     try {
       var obj = JSON.parse(localStorage.getItem(CACHE_PREFIX + key) || 'null');
@@ -266,7 +282,7 @@
   }
   function cacheSet(key, data) {
     try {
-      if (data && data.product_name) {
+      if (data && data.product && data.product.product_name) {
         localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ ts: Date.now(), data: data }));
       }
     } catch (e) {}
@@ -303,46 +319,56 @@
            products.find(function (p) { return p && p.product_name; }) || null;
   }
 
-  window.ssFetchOff = function (name, barcode) {
-    var q = String(name || '').trim();
-    var bc = String(barcode || '').replace(/\D/g, '');
-    if (!bc && q) bc = BARCODES[normKey(q)] || '';
-    var ckey = bc ? ('bc:' + bc) : ('q:' + normKey(q));
-    var cached = cacheGet(ckey);
-    if (cached) return Promise.resolve({ product: cached, error: null });
+  window.generalizeOffQuery = generalizeOffQuery;
+  window.ssPickOffImg = pickImg;
 
+  window.ssFetchOff = function (name, barcode) {
+    var raw = String(name || '').trim();
+    var clean = generalizeOffQuery(raw);
+    var bc = String(barcode || '').replace(/\D/g, '');
+    if (!bc) bc = BARCODES[normKey(raw)] || BARCODES[normKey(clean)] || '';
+    var ckey = bc ? ('bc:' + bc) : ('q:' + normKey(clean || raw));
+    var cached = cacheGet(ckey);
+    if (cached) return Promise.resolve(cached);
+
+    var candidates = buildCandidates(raw);
     var chain = [];
     if (bc.length >= 8) {
-      chain.push(function () {
-        return fetchJson('https://world.openfoodfacts.org/api/v2/product/' + bc + '.json?fields=' + FIELDS, 9000)
-          .then(function (j) { return j && j.status === 1 && j.product ? { p: j.product } : { e: j && j.__err }; });
-      });
-      chain.push(function () {
-        return fetchJson('https://us.openfoodfacts.org/api/v2/product/' + bc + '.json?fields=' + FIELDS, 9000)
-          .then(function (j) { return j && j.status === 1 && j.product ? { p: j.product } : { e: j && j.__err }; });
-      });
-    }
-    if (q) {
-      var enc = encodeURIComponent(q);
-      chain.push(function () {
-        return fetchJson('https://world.openfoodfacts.org/cgi/search.pl?search_terms=' + enc + '&search_simple=1&action=process&json=1&page_size=3&fields=' + FIELDS, 12000)
-          .then(function (j) { var hit = j && pickBestHit(j.products); return hit ? { p: hit } : { e: j && j.__err }; });
-      });
-      chain.push(function () {
-        return fetchJson('https://us.openfoodfacts.org/cgi/search.pl?search_terms=' + enc + '&search_simple=1&action=process&json=1&page_size=3&fields=' + FIELDS, 12000)
-          .then(function (j) { var hit = j && pickBestHit(j.products); return hit ? { p: hit } : { e: j && j.__err }; });
+      ['world', 'us'].forEach(function (host) {
+        chain.push(function () {
+          return fetchJson('https://' + host + '.openfoodfacts.org/api/v2/product/' + bc + '.json?fields=' + FIELDS, 9000)
+            .then(function (j) {
+              return (j && j.status === 1 && j.product)
+                ? { p: j.product, q: raw || bc, gen: false }
+                : { e: j && j.__err };
+            });
+        });
       });
     }
+    candidates.forEach(function (cand) {
+      var enc = encodeURIComponent(cand);
+      var isGen = normKey(cand) !== normKey(raw);
+      ['world', 'us'].forEach(function (host) {
+        chain.push(function () {
+          return fetchJson('https://' + host + '.openfoodfacts.org/cgi/search.pl?search_terms=' + enc + '&search_simple=1&action=process&json=1&page_size=3&fields=' + FIELDS, 12000)
+            .then(function (j) {
+              var hit = j && pickBestHit(j.products);
+              return hit ? { p: hit, q: cand, gen: isGen } : { e: j && j.__err };
+            });
+        });
+      });
+    });
 
     var lastErr = null;
     function next(i) {
-      if (i >= chain.length) return Promise.resolve({ product: null, error: lastErr });
+      if (i >= chain.length) return Promise.resolve({ product: null, error: lastErr, matchedQuery: null, generalized: false });
       return chain[i]().then(function (res) {
         if (res && res.p) {
-          cacheSet(ckey, res.p);
-          if (res.p.code) cacheSet('bc:' + res.p.code, res.p);
-          if (q) cacheSet('q:' + normKey(q), res.p);
-          return { product: res.p, error: null };
+          var out = { product: res.p, error: null, matchedQuery: res.q, generalized: !!res.gen };
+          cacheSet(ckey, out);
+          if (res.p.code) cacheSet('bc:' + res.p.code, out);
+          if (clean) cacheSet('q:' + normKey(clean), out);
+          return out;
         }
         if (res && res.e) lastErr = res.e;
         return next(i + 1);
@@ -350,8 +376,6 @@
     }
     return next(0);
   };
-
-  window.ssPickOffImg = pickImg;
 
   function ensureModal() {
     var m = document.getElementById('ss-off-modal');
@@ -390,18 +414,20 @@
   function renderModal(body, queryName, res, bcArg) {
     var p = res && res.product;
     var err = res && res.error;
-    var offSearchUrl = 'https://world.openfoodfacts.org/cgi/search.pl?search_terms=' + encodeURIComponent(queryName);
+    var clean = generalizeOffQuery(queryName) || queryName;
+    var offSearchUrl = 'https://world.openfoodfacts.org/cgi/search.pl?search_terms=' + encodeURIComponent(clean);
     if (!p) {
       var msg = err === 'rate_limited'
         ? 'Open Food Facts is temporarily rate-limiting requests. Wait a moment and retry.'
         : err ? 'Could not reach Open Food Facts right now (' + esc(err) + ').'
-        : 'No Open Food Facts match found yet for this item.';
+        : 'No Open Food Facts match found for this item (even after generalizing to “' + esc(clean) + '”).';
       body.innerHTML =
+        '<div class="ss-off-source-badge">Source: Open Food Facts</div>' +
         '<h3 class="ss-off-title">' + esc(queryName) + '</h3>' +
         '<p class="ss-off-empty">' + msg + '</p>' +
         '<div class="ss-off-actions">' +
           '<button type="button" class="ss-off-search-btn" data-ss-retry="1">Retry</button>' +
-          '<button type="button" class="ss-off-copy" data-ss-search="' + esc(queryName) + '">Search prices</button>' +
+          '<button type="button" class="ss-off-copy" data-ss-search="' + esc(clean) + '">Search prices</button>' +
           '<a class="ss-off-ext" href="' + esc(offSearchUrl) + '" target="_blank" rel="noopener">Open Food Facts ↗</a>' +
         '</div>';
       var rbtn = body.querySelector('[data-ss-retry]');
@@ -448,7 +474,11 @@
                  nut.sodium_serving != null ? (nut.sodium_serving * 1000).toFixed(0) : null]
     ].filter(function (r) { return r[1] != null || r[3] != null; });
 
-    var html = '<div class="ss-off-head">' +
+    var matchNote = (res.generalized && res.matchedQuery)
+      ? '<div class="ss-off-match-note">Matched from Open Food Facts for: “' + esc(res.matchedQuery) + '”</div>' : '';
+
+    var html = '<div class="ss-off-source-badge">Source: Open Food Facts</div>' + matchNote +
+      '<div class="ss-off-head">' +
       (front ? '<img class="ss-off-hero" src="' + esc(front) + '" alt="' + esc(name) + '" loading="lazy" referrerpolicy="no-referrer">' : '<div class="ss-off-hero ss-off-noimg">No photo</div>') +
       '<div class="ss-off-meta">' +
         '<h3 class="ss-off-title">' + esc(name) + '</h3>' +
@@ -481,7 +511,7 @@
         (nutImg ? '<a href="' + esc(nutImg) + '" target="_blank" rel="noopener"><img src="' + esc(nutImg) + '" alt="Nutrition label" referrerpolicy="no-referrer"><span>Nutrition</span></a>' : '') +
       '</div></div>';
     }
-    html += '<div class="ss-off-actions"><button type="button" class="ss-off-search-btn" data-ss-search="' + esc(queryName) + '">Search prices</button>' +
+    html += '<div class="ss-off-actions"><button type="button" class="ss-off-search-btn" data-ss-search="' + esc(clean) + '">Search prices</button>' +
       (barcode ? ' <a class="ss-off-ext" href="https://world.openfoodfacts.org/product/' + encodeURIComponent(barcode) + '" target="_blank" rel="noopener">Open Food Facts ↗</a>' : '') + '</div>';
     body.innerHTML = html;
     bindActions(body);
@@ -515,20 +545,52 @@
     if (!q && !barcode) return;
     var m = ensureModal();
     var body = document.getElementById('ss-off-body');
-    body.innerHTML = '<div class="ss-off-loading">Loading Open Food Facts details for <strong>' + esc(q || barcode) + '</strong>...</div>';
+    body.innerHTML = '<div class="ss-off-source-badge">Source: Open Food Facts</div><div class="ss-off-loading">Loading details for <strong>' + esc(q || barcode) + '</strong>...</div>';
     m.classList.add('is-open'); m.setAttribute('aria-hidden', 'false');
     window.ssFetchOff(q, barcode || '').then(function (res) { renderModal(body, q || barcode, res, barcode); });
   };
 
+  function enhanceOptionRows() {
+    document.querySelectorAll('.ss-option-name').forEach(function (el) {
+      if (el.getAttribute('data-ss-off-btn-added') === '1') return;
+      var raw = (el.getAttribute('data-name') || el.textContent || '').trim();
+      if (!raw) return;
+      el.setAttribute('data-ss-off-btn-added', '1');
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ss-off-row-btn';
+      btn.textContent = 'i';
+      btn.title = 'Open Food Facts info';
+      btn.setAttribute('aria-label', 'Open Food Facts info for ' + raw);
+      btn.setAttribute('data-name', raw);
+      var bc = el.getAttribute('data-barcode') || '';
+      if (bc) btn.setAttribute('data-barcode', bc);
+      el.insertAdjacentElement('afterend', btn);
+    });
+    var card = document.getElementById('ss-off-nutrition-card');
+    if (card && !card.hidden && !card.querySelector('.ss-off-source-badge')) {
+      var badge = document.createElement('div');
+      badge.className = 'ss-off-source-badge';
+      badge.textContent = 'Source: Open Food Facts';
+      card.insertBefore(badge, card.firstChild);
+    }
+  }
+
+  var rowTimer = null;
+  function debouncedEnhance() { clearTimeout(rowTimer); rowTimer = setTimeout(enhanceOptionRows, 200); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', debouncedEnhance);
+  else debouncedEnhance();
+  if (document.body) new MutationObserver(debouncedEnhance).observe(document.body, { childList: true, subtree: true });
+
   if (!window.__ssOffClickBound) {
     window.__ssOffClickBound = true;
     document.addEventListener('click', function (e) {
-      var btn = e.target.closest('.ss-off-trigger, .ss-info-btn, .ss-option-name');
+      var btn = e.target.closest('.ss-off-trigger, .ss-off-row-btn, .ss-info-btn, .ss-option-name');
       if (!btn) return;
       if (btn.tagName === 'A' && btn.classList.contains('ss-option-name')) return;
       var card = btn.closest('.discovery-sweet');
       var name = btn.getAttribute('data-name') || btn.getAttribute('data-product') ||
-        (btn.getAttribute('aria-label') || '').replace(/^Nutrition and details for\s+/i, '').trim() ||
+        (btn.getAttribute('aria-label') || '').replace(/^(?:Open Food Facts info for|Nutrition and details for)\s+/i, '').trim() ||
         (btn.textContent || '').trim();
       var barcode = btn.getAttribute('data-barcode') || (card && card.getAttribute('data-barcode')) || '';
       if (!name && !barcode) return;
