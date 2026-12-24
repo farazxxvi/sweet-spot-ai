@@ -610,3 +610,35 @@
   }
 })();
 /* SS_OFF_MODAL_END */
+
+/* SS_BARCODE_SVG_RENDER_V15 */
+(function () {
+  function drawBarcodes() {
+    if (typeof window.JsBarcode === 'function') {
+      document.querySelectorAll('svg.ss-off-barcode-svg').forEach(function (svg) {
+        if (svg.querySelector('rect')) return;
+        var wrap = svg.closest('.ss-off-body, #ss-off-modal, #ss-off-nutrition-card');
+        var codeEl = wrap && wrap.querySelector('.ss-off-barcode code, code');
+        var code = (svg.getAttribute('data-barcode') || (codeEl && codeEl.textContent) || '').replace(/\D/g, '');
+        if (code.length < 8) return;
+        try {
+          window.JsBarcode(svg, code, {
+            format: 'CODE128', width: 1.5, height: 42, displayValue: true,
+            fontSize: 12, margin: 6, background: '#ffffff', lineColor: '#111827'
+          });
+        } catch (e) {}
+      });
+    }
+    var card = document.getElementById('ss-off-nutrition-card');
+    if (card) {
+      var badge = card.querySelector('.ss-off-source-badge');
+      var kicker = card.querySelector('.ss-off-kicker, .kicker');
+      if (badge && kicker && /open food facts/i.test(kicker.textContent || '')) kicker.style.display = 'none';
+    }
+  }
+  var t = null;
+  function debounced() { clearTimeout(t); t = setTimeout(drawBarcodes, 180); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', debounced);
+  else debounced();
+  if (document.body) new MutationObserver(debounced).observe(document.body, { childList: true, subtree: true });
+})();

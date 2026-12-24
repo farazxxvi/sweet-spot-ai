@@ -482,3 +482,48 @@ renderHistory();
   });
   if (document.body) mo.observe(document.body, { childList: true, subtree: true });
 })();
+
+/* SS_ONLINE_OUTLIER_DOM_V17 */
+(function () {
+  function parseAmt(txt) {
+    var m = String(txt || '').match(/\$\s*(\d+(?:\.\d{1,2})?)/);
+    return m ? parseFloat(m[1]) : null;
+  }
+  function fmt(n) { return '$' + n.toFixed(2); }
+  function scrubOnlineCards() {
+    var cards = document.querySelectorAll('#ss-online-section .nearby-card, #ss-online-list .nearby-card');
+    cards.forEach(function (card) {
+      var rows = Array.prototype.slice.call(card.querySelectorAll('li.ss-option-row'));
+      if (rows.length < 2) return;
+      var parsed = rows.map(function (r) {
+        var pe = r.querySelector('.ss-option-price');
+        return { row: r, amt: pe ? parseAmt(pe.textContent) : null };
+      });
+      var real = parsed.filter(function (x) { return x.amt !== null && x.amt >= 0.75; });
+      if (!real.length) return;
+      var hid = 0;
+      parsed.forEach(function (x) {
+        if (x.amt !== null && x.amt < 0.75) {
+          if (x.row.style.display !== 'none') x.row.style.display = 'none';
+          hid++;
+        }
+      });
+      if (hid > 0) {
+        var vals = real.map(function (x) { return x.amt; });
+        var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+        var sum = card.querySelector('.ss-price-summary');
+        if (sum) {
+          var next = hi > lo + 0.005
+            ? (fmt(lo) + ' \u2013 ' + fmt(hi) + ' \u00b7 ' + real.length + ' options')
+            : (fmt(lo) + ' \u00b7 ' + real.length + ' options');
+          if (sum.textContent !== next) sum.textContent = next;
+        }
+      }
+    });
+  }
+  var t = null;
+  function debounced() { clearTimeout(t); t = setTimeout(scrubOnlineCards, 180); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', debounced);
+  else debounced();
+  if (document.body) new MutationObserver(debounced).observe(document.body, { childList: true, subtree: true });
+})();

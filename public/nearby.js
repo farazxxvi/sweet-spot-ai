@@ -920,3 +920,32 @@
   else debounced();
   if (document.body) new MutationObserver(debounced).observe(document.body, { childList: true, subtree: true });
 })();
+
+/* SS_CHAIN_RANGE_HEADER_V15 */
+(function () {
+  function fmt(n) { return '$' + n.toFixed(2); }
+  function updateChainRanges() {
+    document.querySelectorAll('.ss-chain-group').forEach(function (grp) {
+      var sumEl = grp.querySelector('.ss-chain-toggle .ss-chain-summary');
+      var branches = grp.querySelector('.ss-chain-branches');
+      if (!sumEl || !branches) return;
+      var prices = [];
+      branches.querySelectorAll('.ss-price-summary').forEach(function (ps) {
+        var m = (ps.textContent || '').match(/\$\s*(\d+(?:\.\d{1,2})?)/g);
+        if (m) m.forEach(function (x) {
+          var v = parseFloat(x.replace(/[^0-9.]/g, ''));
+          if (Number.isFinite(v) && v >= 0.75) prices.push(v);
+        });
+      });
+      if (!prices.length) return;
+      var lo = Math.min.apply(null, prices), hi = Math.max.apply(null, prices);
+      var text = hi > lo + 0.005 ? (fmt(lo) + ' \u2013 ' + fmt(hi)) : fmt(lo);
+      if (sumEl.textContent !== text) sumEl.textContent = text;
+    });
+  }
+  var t = null;
+  function debounced() { clearTimeout(t); t = setTimeout(updateChainRanges, 180); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', debounced);
+  else debounced();
+  if (document.body) new MutationObserver(debounced).observe(document.body, { childList: true, subtree: true });
+})();
