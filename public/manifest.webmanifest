@@ -1,6 +1,6 @@
 {
-  "name": "Sweet Spot AI",
-  "short_name": "Sweet Spot",
+  "name": "SweetSpot By Faraz",
+  "short_name": "SweetSpot",
   "description": "Find the cheapest nearby and online prices plus Open Food Facts nutrition and barcodes.",
   "start_url": "./",
   "scope": "./",
@@ -8,6 +8,12 @@
   "background_color": "#fff8fb",
   "theme_color": "#7c3aed",
   "icons": [
+    {
+      "src": "./logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
     {
       "src": "./icon-192.png",
       "sizes": "192x192",
