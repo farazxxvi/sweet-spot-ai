@@ -20,6 +20,12 @@
   <script src="./nutrition-ui.js?v=20261224-20" defer></script>
   <script src="./presentation.js" defer></script>
 <script defer src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#7c3aed" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Sweet Spot" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
 </head>
 <body>
   <header class="site-header">
@@ -68,5 +74,12 @@
   </main>
   <nav class="mobile-nav" aria-label="Mobile navigation"><a href="#search">Search</a><a href="#nearby-title">Shops</a><a href="#nutrition">Nutrition</a><a href="#presentation">Our story</a></nav>
   <footer><a class="footer-brand" href="#top"><img src="./logo.svg" width="34" height="34" alt=""> Sweet Spot</a><div><p>Created by Faraz Hossain, Kieran Browne, Austin Nam and Milo Gugliucci.</p><p>Made for the Roslyn High School Hackathon 2026.</p><p>Having a problem? <a href="mailto:faraz.enayet@gmail.com">Email us</a>.</p></div><a href="#top">Back to top ↑</a></footer>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
 </body>
 </html>
