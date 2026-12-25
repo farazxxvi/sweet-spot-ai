@@ -1,18 +1,68 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 44" width="960" height="44" role="img" aria-label="Live App Free, Installable PWA, Open Food Facts, 72+ Treats Library, Dark &amp; Modern Themes">
-  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#ffffff" letter-spacing="0.2">
-    <rect x="10" y="5" width="164" height="34" rx="17" fill="#be185d"/>
-    <text x="92" y="26.5">Live App · Free</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 54" width="960" height="54" role="img" aria-label="SweetSpot By Faraz badges">
+  <defs>
+    <linearGradient id="shimmer" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <animate attributeName="x1" values="-100%;100%" dur="5.5s" repeatCount="indefinite"/>
+      <animate attributeName="x2" values="0%;200%" dur="5.5s" repeatCount="indefinite"/>
+    </linearGradient>
+    <clipPath id="p1"><rect x="12" y="10" width="194" height="34" rx="17"/></clipPath>
+    <clipPath id="p2"><rect x="218" y="10" width="174" height="34" rx="17"/></clipPath>
+    <clipPath id="p3"><rect x="404" y="10" width="174" height="34" rx="17"/></clipPath>
+    <clipPath id="p4"><rect x="590" y="10" width="184" height="34" rx="17"/></clipPath>
+    <clipPath id="p5"><rect x="786" y="10" width="162" height="34" rx="17"/></clipPath>
+  </defs>
 
-    <rect x="188" y="5" width="166" height="34" rx="17" fill="#7e22ce"/>
-    <text x="271" y="26.5">Installable PWA</text>
+  <style>
+    .dot-pulse { animation: dotPulse 1.9s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    .dot-pulse-2 { animation: dotPulse 2.3s ease-in-out infinite; animation-delay: -0.7s; transform-box: fill-box; transform-origin: center; }
+    @keyframes dotPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.45); opacity: 0.45; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .dot-pulse, .dot-pulse-2 { animation: none !important; }
+    }
+  </style>
 
-    <rect x="368" y="5" width="176" height="34" rx="17" fill="#059669"/>
-    <text x="456" y="26.5">Open Food Facts</text>
+  <!-- Pill 1: Roslyn HS Hackathon -->
+  <g>
+    <rect x="12" y="10" width="194" height="34" rx="17" fill="#FCE7F3" stroke="#F472B6" stroke-width="1.5"/>
+    <g clip-path="url(#p1)"><rect x="12" y="10" width="194" height="34" fill="url(#shimmer)"/></g>
+    <circle cx="31" cy="27" r="5" fill="#EC4899" class="dot-pulse"/>
+    <text x="115" y="31.5" text-anchor="middle" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" fill="#9D174D">Roslyn HS Hackathon</text>
+  </g>
 
-    <rect x="558" y="5" width="184" height="34" rx="17" fill="#ea580c"/>
-    <text x="650" y="26.5">72+ Treats Library</text>
+  <!-- Pill 2: Live PWA App -->
+  <g>
+    <rect x="218" y="10" width="174" height="34" rx="17" fill="#DCFCE7" stroke="#4ADE80" stroke-width="1.5"/>
+    <g clip-path="url(#p2)"><rect x="218" y="10" width="174" height="34" fill="url(#shimmer)"/></g>
+    <circle cx="239" cy="27" r="5" fill="#16A34A" class="dot-pulse-2"/>
+    <text x="312" y="31.5" text-anchor="middle" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" fill="#166534">Live Installable PWA</text>
+  </g>
 
-    <rect x="756" y="5" width="194" height="34" rx="17" fill="#db2777"/>
-    <text x="853" y="26.5">Dark &amp; Modern Themes</text>
+  <!-- Pill 3: Open Food Facts -->
+  <g>
+    <rect x="404" y="10" width="174" height="34" rx="17" fill="#EDE9FE" stroke="#A78BFA" stroke-width="1.5"/>
+    <g clip-path="url(#p3)"><rect x="404" y="10" width="174" height="34" fill="url(#shimmer)"/></g>
+    <circle cx="425" cy="27" r="4.5" fill="#7C3AED"/>
+    <text x="498" y="31.5" text-anchor="middle" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" fill="#5B21B6">Open Food Facts</text>
+  </g>
+
+  <!-- Pill 4: Local Store Radar -->
+  <g>
+    <rect x="590" y="10" width="184" height="34" rx="17" fill="#FEF3C7" stroke="#FBBF24" stroke-width="1.5"/>
+    <g clip-path="url(#p4)"><rect x="590" y="10" width="184" height="34" fill="url(#shimmer)"/></g>
+    <circle cx="611" cy="27" r="4.5" fill="#D97706"/>
+    <text x="688" y="31.5" text-anchor="middle" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" fill="#92400E">Local Store Radar</text>
+  </g>
+
+  <!-- Pill 5: Faraz & Melo -->
+  <g>
+    <rect x="786" y="10" width="162" height="34" rx="17" fill="#DBEAFE" stroke="#60A5FA" stroke-width="1.5"/>
+    <g clip-path="url(#p5)"><rect x="786" y="10" width="162" height="34" fill="url(#shimmer)"/></g>
+    <circle cx="808" cy="27" r="4.5" fill="#2563EB"/>
+    <text x="874" y="31.5" text-anchor="middle" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" fill="#1E40AF">Faraz &amp; Melo</text>
   </g>
 </svg>
