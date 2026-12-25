@@ -186,19 +186,21 @@
       </g>
     </g>
 
-    <g class="sparkle-1" transform="translate(316, 76)"><path d="M0,-14 L3.5,-3.5 L14,0 L3.5,3.5 L0,14 L-3.5,3.5 L-14,0 L-3.5,-3.5 Z" fill="#F59E0B"/></g>
-    <g class="sparkle-2" transform="translate(886, 78)"><path d="M0,-12 L3,-3 L12,0 L3,3 L0,12 L-3,3 L-12,0 L-3,-3 Z" fill="#EC4899"/></g>
-    <g class="sparkle-3" transform="translate(352, 232)"><path d="M0,-10 L2.5,-2.5 L10,0 L2.5,2.5 L0,10 L-2.5,2.5 L-10,0 L-2.5,-2.5 Z" fill="#8B5CF6"/></g>
-    <g class="sparkle-1" transform="translate(852, 228)"><path d="M0,-11 L2.7,-2.7 L11,0 L2.7,2.7 L0,11 L-2.7,2.7 L-11,0 L-2.7,-2.7 Z" fill="#3B82F6"/></g>
+    <g transform="translate(316, 76)"><path class="sparkle-1" d="M0,-14 L3.5,-3.5 L14,0 L3.5,3.5 L0,14 L-3.5,3.5 L-14,0 L-3.5,-3.5 Z" fill="#F59E0B"/></g>
+    <g transform="translate(886, 78)"><path class="sparkle-2" d="M0,-12 L3,-3 L12,0 L3,3 L0,12 L-3,3 L-12,0 L-3,-3 Z" fill="#EC4899"/></g>
+    <g transform="translate(352, 232)"><path class="sparkle-3" d="M0,-10 L2.5,-2.5 L10,0 L2.5,2.5 L0,10 L-2.5,2.5 L-10,0 L-2.5,-2.5 Z" fill="#8B5CF6"/></g>
+    <g transform="translate(852, 228)"><path class="sparkle-1" d="M0,-11 L2.7,-2.7 L11,0 L2.7,2.7 L0,11 L-2.7,2.7 L-11,0 L-2.7,-2.7 Z" fill="#3B82F6"/></g>
     <circle cx="298" cy="192" r="5" fill="#F472B6" class="sparkle-2"/>
     <circle cx="902" cy="192" r="5" fill="#FBBF24" class="sparkle-3"/>
 
-    <g class="badge-pop" transform="translate(600, 82)">
-      <rect x="-158" y="-17" width="316" height="34" rx="17" fill="#FFFFFF" stroke="#F472B6" stroke-width="2"/>
-      <circle cx="-136" cy="0" r="5.5" fill="#EC4899">
-        <animate attributeName="opacity" values="1;0.3;1" dur="1.5s" repeatCount="indefinite"/>
-      </circle>
-      <text x="6" y="5" text-anchor="middle" font-family="ui-rounded, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="13.5" font-weight="700" fill="#9D174D" letter-spacing="0.3">Roslyn HS Hackathon • Built by Faraz</text>
+    <g transform="translate(600, 82)">
+      <g class="badge-pop">
+        <rect x="-158" y="-17" width="316" height="34" rx="17" fill="#FFFFFF" stroke="#F472B6" stroke-width="2"/>
+        <circle cx="-136" cy="0" r="5.5" fill="#EC4899">
+          <animate attributeName="opacity" values="1;0.3;1" dur="1.5s" repeatCount="indefinite"/>
+        </circle>
+        <text x="6" y="5" text-anchor="middle" font-family="ui-rounded, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="13.5" font-weight="700" fill="#9D174D" letter-spacing="0.3">Roslyn HS Hackathon • Built by Faraz</text>
+      </g>
     </g>
 
     <text x="600" y="162" text-anchor="middle" font-family="ui-rounded, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="60" font-weight="900" fill="url(#titleGrad)" letter-spacing="-1.2">SweetSpot By Faraz</text>
