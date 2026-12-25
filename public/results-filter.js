@@ -6,12 +6,60 @@
   const POPOVER_ID = 'ss-filter-popover';
   const EMPTY_ID = 'ss-filter-empty';
 
-  const DIST_SORTS = new Set(['dist-asc', 'dist-desc', 'value-best', 'value-high']);
-
   let currentSort = 'default';
   let currentFilter = 'all';
   let observer = null;
   let timer = null;
+
+  const SORT_ICONS = {
+    'price-asc':
+      '<svg class="ss-sort-icon" viewBox="0 0 28 16" width="24" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<text x="1" y="12.5" font-size="12" font-weight="800" fill="currentColor" stroke="none" font-family="system-ui,sans-serif">$</text>' +
+      '<line x1="18" y1="3" x2="18" y2="13"></line>' +
+      '<polyline points="14.5 9.5 18 13 21.5 9.5"></polyline>' +
+      '</svg>',
+    'price-desc':
+      '<svg class="ss-sort-icon" viewBox="0 0 28 16" width="24" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<text x="1" y="12.5" font-size="12" font-weight="800" fill="currentColor" stroke="none" font-family="system-ui,sans-serif">$</text>' +
+      '<line x1="18" y1="13" x2="18" y2="3"></line>' +
+      '<polyline points="14.5 6.5 18 3 21.5 6.5"></polyline>' +
+      '</svg>',
+    'dist-asc':
+      '<svg class="ss-sort-icon" viewBox="0 0 28 16" width="24" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M7 14s-4.5-4-4.5-7.5a4.5 4.5 0 0 1 9 0C11.5 10 7 14 7 14z"></path>' +
+      '<circle cx="7" cy="6.5" r="1.4"></circle>' +
+      '<line x1="19" y1="3" x2="19" y2="13"></line>' +
+      '<polyline points="15.5 9.5 19 13 22.5 9.5"></polyline>' +
+      '</svg>',
+    'dist-desc':
+      '<svg class="ss-sort-icon" viewBox="0 0 28 16" width="24" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M7 14s-4.5-4-4.5-7.5a4.5 4.5 0 0 1 9 0C11.5 10 7 14 7 14z"></path>' +
+      '<circle cx="7" cy="6.5" r="1.4"></circle>' +
+      '<line x1="19" y1="13" x2="19" y2="3"></line>' +
+      '<polyline points="15.5 6.5 19 3 22.5 6.5"></polyline>' +
+      '</svg>',
+    'value-best':
+      '<svg class="ss-sort-icon" viewBox="0 0 36 16" width="31" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M6.5 14s-4.2-3.9-4.2-7.3a4.2 4.2 0 0 1 8.4 0C10.7 10.1 6.5 14 6.5 14z"></path>' +
+      '<text x="13" y="12.5" font-size="11.5" font-weight="800" fill="currentColor" stroke="none" font-family="system-ui,sans-serif">$</text>' +
+      '<line x1="27" y1="3" x2="27" y2="13"></line>' +
+      '<polyline points="23.5 9.5 27 13 30.5 9.5"></polyline>' +
+      '</svg>',
+    'value-high':
+      '<svg class="ss-sort-icon" viewBox="0 0 36 16" width="31" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M6.5 14s-4.2-3.9-4.2-7.3a4.2 4.2 0 0 1 8.4 0C10.7 10.1 6.5 14 6.5 14z"></path>' +
+      '<text x="13" y="12.5" font-size="11.5" font-weight="800" fill="currentColor" stroke="none" font-family="system-ui,sans-serif">$</text>' +
+      '<line x1="27" y1="13" x2="27" y2="3"></line>' +
+      '<polyline points="23.5 6.5 27 3 30.5 6.5"></polyline>' +
+      '</svg>',
+    'options-desc':
+      '<svg class="ss-sort-icon" viewBox="0 0 28 16" width="24" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<polygon points="7.5 2.5 2 5.5 7.5 8.5 13 5.5 7.5 2.5"></polygon>' +
+      '<polyline points="2 9 7.5 12 13 9"></polyline>' +
+      '<line x1="20" y1="13" x2="20" y2="3"></line>' +
+      '<polyline points="16.5 6.5 20 3 23.5 6.5"></polyline>' +
+      '</svg>',
+  };
 
   function parsePriceRange(card) {
     const target =
@@ -131,50 +179,38 @@
     else if (!hide && has) el.classList.remove('ss-filter-hidden');
   }
 
-  function updateVisibilityAndOptions() {
-    const wrap = document.getElementById(WRAP_ID);
-    const list = document.getElementById('nearby-list');
-    const onlineList = document.getElementById('ss-online-list');
-    const inStoreCards = list ? Array.from(list.querySelectorAll(':scope > article.nearby-card')) : [];
-    const onlineCards = onlineList ? Array.from(onlineList.querySelectorAll(':scope > article.nearby-card')) : [];
-    const totalCards = inStoreCards.length + onlineCards.length;
-
-    if (wrap) {
-      wrap.hidden = totalCards === 0;
-      if (totalCards === 0) closePopover();
-    }
-
-    const hasDistanceData = inStoreCards.some((card) => parseDistance(card, false) !== null);
-    const select = document.getElementById('ss-sort-select');
-    if (select) {
-      Array.from(select.options).forEach((opt) => {
-        if (DIST_SORTS.has(opt.value)) {
-          opt.hidden = !hasDistanceData;
-          opt.disabled = !hasDistanceData;
-        }
-      });
-      if (!hasDistanceData && DIST_SORTS.has(currentSort)) {
-        currentSort = 'default';
-        select.value = 'default';
-      }
-    }
-
+  function updateButtonUI() {
     const isActive = currentSort !== 'default' || currentFilter !== 'all';
     const btn = document.getElementById(BTN_ID);
+    const iconSlot = btn ? btn.querySelector('.ss-sort-icon-slot') : null;
+    const label = btn ? btn.querySelector('.ss-filter-label') : null;
     const dot = btn ? btn.querySelector('.ss-filter-dot') : null;
     const resetBtn = document.getElementById('ss-filter-reset');
+
     if (btn) btn.classList.toggle('is-filtered', isActive);
+    if (iconSlot) {
+      const svg = SORT_ICONS[currentSort] || '';
+      iconSlot.innerHTML = svg;
+      iconSlot.hidden = !svg;
+    }
+    if (label) {
+      // Show "Filter" label when default; keep persistent filter sliders icon + dynamic sort icon when sorted
+      label.hidden = currentSort !== 'default';
+    }
     if (dot) dot.hidden = !isActive;
     if (resetBtn) resetBtn.hidden = !isActive;
-
-    return { list, onlineList, inStoreCards, onlineCards, totalCards };
   }
 
   function applySortAndFilter() {
-    const { list, onlineList, inStoreCards, onlineCards, totalCards } = updateVisibilityAndOptions();
+    updateButtonUI();
+    const list = document.getElementById('nearby-list');
     if (!list) return;
 
+    const onlineList = document.getElementById('ss-online-list');
     const onlineSection = document.getElementById('ss-online-section');
+    const inStoreCards = Array.from(list.querySelectorAll(':scope > article.nearby-card'));
+    const onlineCards = onlineList ? Array.from(onlineList.querySelectorAll(':scope > article.nearby-card')) : [];
+    const totalCards = inStoreCards.length + onlineCards.length;
     const isDefault = currentSort === 'default' && currentFilter === 'all';
 
     // Pure CSS order + class toggle — zero DOM node moves, zero MutationObserver loops!
@@ -278,20 +314,20 @@
     const heading = document.querySelector('.nearby-results .results-heading');
     if (!heading) return;
 
-    // Place Filter icon + small text cleanly on the right side of the heading row
     const oldIcon = heading.querySelector('.results-icon');
     const wrap = document.createElement('div');
     wrap.id = WRAP_ID;
     wrap.className = 'ss-filter-wrap';
-    wrap.hidden = true;
+    // Always visible before, during, between, and after searches!
     wrap.innerHTML = `
       <button type="button" id="${BTN_ID}" class="ss-filter-btn" aria-haspopup="true" aria-expanded="false" aria-controls="${POPOVER_ID}" title="Sort &amp; filter results">
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="ss-filter-base-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="4" y1="6" x2="20" y2="6"></line>
           <line x1="7" y1="12" x2="17" y2="12"></line>
           <line x1="10" y1="18" x2="14" y2="18"></line>
         </svg>
-        <span>Filter</span>
+        <span class="ss-sort-icon-slot" hidden></span>
+        <span class="ss-filter-label">Filter</span>
         <span class="ss-filter-dot" hidden aria-hidden="true"></span>
       </button>
       <div id="${POPOVER_ID}" class="ss-filter-popover" role="dialog" aria-label="Sort and filter results" hidden>
@@ -304,10 +340,10 @@
           <option value="default">Best match</option>
           <option value="price-asc">Price: Lowest to highest</option>
           <option value="price-desc">Price: Highest to lowest</option>
-          <option value="dist-asc" hidden disabled>Distance: Closest first</option>
-          <option value="dist-desc" hidden disabled>Distance: Furthest first</option>
-          <option value="value-best" hidden disabled>Value: Cheapest nearby</option>
-          <option value="value-high" hidden disabled>Value: Priciest nearby</option>
+          <option value="dist-asc">Distance: Closest first</option>
+          <option value="dist-desc">Distance: Furthest first</option>
+          <option value="value-best">Value: Cheapest nearby</option>
+          <option value="value-high">Value: Priciest nearby</option>
           <option value="options-desc">Most options</option>
         </select>
         <span class="ss-pop-label">Quick filter</span>
@@ -381,7 +417,7 @@
       });
       observer.observe(list, { childList: true, subtree: true });
     }
-    updateVisibilityAndOptions();
+    updateButtonUI();
   }
 
   if (document.readyState === 'loading') {
