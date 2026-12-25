@@ -1,0 +1,16 @@
+name: Render Keep-Alive
+
+on:
+  schedule:
+    - cron: '*/8 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping Render backend
+        run: curl -fsS --max-time 30 https://sweet-spot-ai.onrender.com/api/credits >/dev/null || true
