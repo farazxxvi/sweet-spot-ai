@@ -1,40 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 28" width="1200" height="28" role="img" aria-label="Animated candy divider">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 32" width="1200" height="32" role="img" aria-label="Animated candy divider">
   <defs>
     <linearGradient id="divGrad" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#FBCFE8" stop-opacity="0"/>
-      <stop offset="20%" stop-color="#EC4899"/>
-      <stop offset="50%" stop-color="#8B5CF6"/>
-      <stop offset="80%" stop-color="#F59E0B"/>
-      <stop offset="100%" stop-color="#FDE68A" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#EC4899"/>
+      <stop offset="40%" stop-color="#F97316"/>
+      <stop offset="62%" stop-color="#8B5CF6"/>
+      <stop offset="82%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#BFDBFE" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="divGrad2" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FDE68A" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#F472B6" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#DDD6FE" stop-opacity="0"/>
     </linearGradient>
   </defs>
 
   <style>
-    .candy-wave {
-      stroke-dasharray: 24 12;
-      animation: waveShift 2.8s linear infinite;
-    }
-    .dot-a { animation: bob 2.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-    .dot-b { animation: bob 2.2s ease-in-out infinite; animation-delay: -0.55s; transform-box: fill-box; transform-origin: center; }
-    .dot-c { animation: bob 2.2s ease-in-out infinite; animation-delay: -1.1s; transform-box: fill-box; transform-origin: center; }
-    .dot-d { animation: bob 2.2s ease-in-out infinite; animation-delay: -1.65s; transform-box: fill-box; transform-origin: center; }
-    @keyframes waveShift {
-      from { stroke-dashoffset: 72; }
-      to { stroke-dashoffset: 0; }
-    }
-    @keyframes bob {
-      0%, 100% { transform: translateY(0px); }
-      50% { transform: translateY(-4px); }
-    }
+    .wave-1 { stroke-dasharray: 26 12; animation: waveShift 2.1s linear infinite; }
+    .wave-2 { stroke-dasharray: 16 14; animation: waveShiftRev 2.8s linear infinite; }
+    .dot-a { animation: bob 1.9s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    .dot-b { animation: bob 1.9s ease-in-out infinite; animation-delay: -0.35s; transform-box: fill-box; transform-origin: center; }
+    .dot-c { animation: bob 1.9s ease-in-out infinite; animation-delay: -0.7s; transform-box: fill-box; transform-origin: center; }
+    .dot-d { animation: bob 1.9s ease-in-out infinite; animation-delay: -1.05s; transform-box: fill-box; transform-origin: center; }
+    .dot-e { animation: bob 1.9s ease-in-out infinite; animation-delay: -1.4s; transform-box: fill-box; transform-origin: center; }
+    .spark { animation: twinkle 2.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    @keyframes waveShift { from { stroke-dashoffset: 76; } to { stroke-dashoffset: 0; } }
+    @keyframes waveShiftRev { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 60; } }
+    @keyframes bob { 0%, 100% { transform: translateY(2px) scale(0.95); } 50% { transform: translateY(-5px) scale(1.15); } }
+    @keyframes twinkle { 0%, 100% { transform: scale(0.6) rotate(0deg); opacity: 0.4; } 50% { transform: scale(1.2) rotate(25deg); opacity: 1; } }
     @media (prefers-reduced-motion: reduce) {
-      .candy-wave, .dot-a, .dot-b, .dot-c, .dot-d { animation: none !important; }
+      .wave-1, .wave-2, .dot-a, .dot-b, .dot-c, .dot-d, .dot-e, .spark { animation: none !important; }
     }
   </style>
 
-  <line x1="60" y1="14" x2="1140" y2="14" stroke="url(#divGrad)" stroke-width="3" stroke-linecap="round" class="candy-wave"/>
-  <circle cx="520" cy="14" r="5" fill="#EC4899" class="dot-a"/>
-  <circle cx="560" cy="14" r="4.5" fill="#F97316" class="dot-b"/>
-  <circle cx="600" cy="14" r="6" fill="#8B5CF6" class="dot-c"/>
-  <circle cx="640" cy="14" r="4.5" fill="#3B82F6" class="dot-d"/>
-  <circle cx="680" cy="14" r="5" fill="#F59E0B" class="dot-a"/>
+  <path d="M50,16 Q160,4 270,16 T490,16 T710,16 T930,16 T1150,16" fill="none" stroke="url(#divGrad2)" stroke-width="2.5" stroke-linecap="round" class="wave-2"/>
+  <line x1="60" y1="16" x2="1140" y2="16" stroke="url(#divGrad)" stroke-width="3.5" stroke-linecap="round" class="wave-1"/>
+  <circle cx="495" cy="16" r="5" fill="#EC4899" class="dot-a"/>
+  <circle cx="535" cy="16" r="4.5" fill="#F97316" class="dot-b"/>
+  <circle cx="575" cy="16" r="5.5" fill="#FBBF24" class="dot-c"/>
+  <circle cx="600" cy="16" r="6.5" fill="#8B5CF6" class="dot-d"/>
+  <circle cx="625" cy="16" r="5.5" fill="#3B82F6" class="dot-e"/>
+  <circle cx="665" cy="16" r="4.5" fill="#10B981" class="dot-b"/>
+  <circle cx="705" cy="16" r="5" fill="#F43F5E" class="dot-a"/>
+  <path d="M445,8 L447,13 L452,15 L447,17 L445,22 L443,17 L438,15 L443,13 Z" fill="#F59E0B" class="spark"/>
+  <path d="M755,8 L757,13 L762,15 L757,17 L755,22 L753,17 L748,15 L753,13 Z" fill="#EC4899" class="spark"/>
 </svg>
