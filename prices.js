@@ -323,10 +323,10 @@ function sharedCache(ttlMs, now, valueTtl = () => ttlMs) {
   return get;
 }
 
-function providerError(status, retryHeader) {
-  const code = status === 429 ? 429 : [401, 402, 403, 432, 433].includes(status) ? 503 : 502;
+function providerError(status, retryHeader, extra) {
+  const rawStatus = Number(status || 0); const isMonthlyQuota = [402, 432, 433].includes(rawStatus) || Boolean(extra?.isMonthlyQuota); const code = rawStatus === 429 ? 429 : [401, 402, 403, 432, 433].includes(rawStatus) ? 503 : 502;
   const retryAfterSeconds = code === 429 ? (retryHeader == null ? 60 : Number(retryHeader)) : undefined;
-  return Object.assign(new Error('Search provider unavailable.'), { status: code, retryAfterSeconds });
+  const msg = isMonthlyQuota ? 'Search provider monthly quota exhausted.' : (extra?.message || 'Search provider unavailable.'); return Object.assign(new Error(msg), { status: code, rawStatus, isMonthlyQuota, retryAfterSeconds });
 }
 
 function providerResultTtl(result) {
@@ -358,18 +358,18 @@ export function createPriceFinder({
   const providerCalls = new Map();
   const isCoolingDown = name => now() < (providerCooldownUntil.get(name) || 0);
   const clearCooldown = name => {
-    providerCooldownUntil.delete(name);
+    const until = providerCooldownUntil.get(name) || 0; if (!until || until <= now()) providerCooldownUntil.delete(name);
     providerCalls.set(name, (providerCalls.get(name) || 0) + 1);
   };
   const tripCooldown = (name, error) => {
-    const status = Number(error?.status || 0);
+    const rawStatus = Number(error?.rawStatus || error?.status || 0); const status = Number(error?.status || 0);
     const msg = String(error?.message || '');
-    const isQuota = status === 429 || status === 402 || /run out of searches|quota|limit exceeded|credits/i.test(msg);
+    const isMonthlyQuota = Boolean(error?.isMonthlyQuota) || [402, 432, 433].includes(rawStatus) || /run out of searches|monthly.*limit|quota exceeded|usage limit|credit[s]?.*exhaust|insufficient credit/i.test(msg); const isRateLimit = status === 429 || rawStatus === 429;
     const retryMs = Number.isFinite(error?.retryAfterSeconds) ? Math.max(0, error.retryAfterSeconds * 1000) : 0;
-    const ms = isQuota ? Math.max(6 * 60 * 60 * 1000, retryMs) : (status >= 500 || status === 0 ? 5 * 60 * 1000 : 0);
+    const MONTH_MS = 30 * 24 * 60 * 60 * 1000; const ms = isMonthlyQuota ? MONTH_MS : isRateLimit ? Math.max(15 * 60 * 1000, retryMs) : (status >= 500 || status === 0 ? 5 * 60 * 1000 : 0);
     if (!ms) return;
     providerCooldownUntil.set(name, now() + ms);
-    console.warn('[cooldown]', { provider: name, minutes: Math.round(ms / 60000), status });
+    console.warn('[cooldown]', { provider: name, days: Math.round((ms / 86400000) * 10) / 10, minutes: Math.round(ms / 60000), rawStatus, status, isMonthlyQuota });
   };
 
   async function serpSearch(item, zip, key) {
@@ -382,8 +382,8 @@ export function createPriceFinder({
       typeof data.error === 'string' && /^Google hasn't returned any results for this query\.?$/i.test(data.error);
     if (data?.error && !noResults) {
       const msg = String(data.error);
-      const isQuota = /run out of searches|quota|limit exceeded|credits/i.test(msg);
-      throw Object.assign(new Error(msg.slice(0, 120)), { status: isQuota ? 429 : 502 });
+      const isMonthlyQuota = /run out of searches|quota|limit exceeded|credits|exhausted/i.test(msg);
+      throw providerError(isMonthlyQuota ? 429 : 502, null, { isMonthlyQuota, message: msg.slice(0, 140) });
     }
     if (!data || (data.search_metadata?.status && data.search_metadata.status !== 'Success') || (data.shopping_results !== undefined && !Array.isArray(data.shopping_results))) throw providerError(502);
     return data.shopping_results || [];
@@ -516,7 +516,7 @@ export function createPriceFinder({
     const response = await request(`https://serpapi.com/search.json?${params}`, { signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw providerError(response.status, response.headers?.get?.('retry-after'));
     const data = await response.json();
-    if (!data || data.error || (data.organic_results !== undefined && !Array.isArray(data.organic_results))) throw providerError(502);
+    if (data?.error) { const msg = String(data.error); const isMonthlyQuota = /run out of searches|quota|limit exceeded|credits|exhausted/i.test(msg); throw providerError(isMonthlyQuota ? 429 : 502, null, { isMonthlyQuota, message: msg.slice(0, 140) }); } if (!data || (data.organic_results !== undefined && !Array.isArray(data.organic_results))) throw providerError(502);
     return data.organic_results || [];
   }
 
@@ -525,7 +525,7 @@ export function createPriceFinder({
     const response = await request(`https://serpapi.com/search.json?${params}`, { signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw providerError(response.status, response.headers?.get?.('retry-after'));
     const data = await response.json();
-    if (!data || data.error || (data.organic_results !== undefined && !Array.isArray(data.organic_results))) throw providerError(502);
+    if (data?.error) { const msg = String(data.error); const isMonthlyQuota = /run out of searches|quota|limit exceeded|credits|exhausted/i.test(msg); throw providerError(isMonthlyQuota ? 429 : 502, null, { isMonthlyQuota, message: msg.slice(0, 140) }); } if (!data || (data.organic_results !== undefined && !Array.isArray(data.organic_results))) throw providerError(502);
     return data.organic_results || [];
   }
 
@@ -535,7 +535,7 @@ export function createPriceFinder({
     const response = await request(`https://serpapi.com/search.json?${params}`, { signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw providerError(response.status, response.headers?.get?.('retry-after'));
     const data = await response.json();
-    if (!data || data.error || (data.organic_results !== undefined && !Array.isArray(data.organic_results))) throw providerError(502);
+    if (data?.error) { const msg = String(data.error); const isMonthlyQuota = /run out of searches|quota|limit exceeded|credits|exhausted/i.test(msg); throw providerError(isMonthlyQuota ? 429 : 502, null, { isMonthlyQuota, message: msg.slice(0, 140) }); } if (!data || (data.organic_results !== undefined && !Array.isArray(data.organic_results))) throw providerError(502);
     return data.organic_results || [];
   }
 
@@ -544,7 +544,7 @@ export function createPriceFinder({
     const response = await request(`https://serpapi.com/search.json?${params}`, { signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw providerError(response.status, response.headers?.get?.('retry-after'));
     const data = await response.json();
-    if (!data || data.error || (data.organic_results !== undefined && !Array.isArray(data.organic_results))) throw providerError(502);
+    if (data?.error) { const msg = String(data.error); const isMonthlyQuota = /run out of searches|quota|limit exceeded|credits|exhausted/i.test(msg); throw providerError(isMonthlyQuota ? 429 : 502, null, { isMonthlyQuota, message: msg.slice(0, 140) }); } if (!data || (data.organic_results !== undefined && !Array.isArray(data.organic_results))) throw providerError(502);
     return data.organic_results || [];
   }
 
@@ -553,7 +553,7 @@ export function createPriceFinder({
     const response = await request(`https://serpapi.com/search.json?${params}`, { signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw providerError(response.status, response.headers?.get?.('retry-after'));
     const data = await response.json();
-    if (!data || data.error || (data.organic_results !== undefined && !Array.isArray(data.organic_results))) throw providerError(502);
+    if (data?.error) { const msg = String(data.error); const isMonthlyQuota = /run out of searches|quota|limit exceeded|credits|exhausted/i.test(msg); throw providerError(isMonthlyQuota ? 429 : 502, null, { isMonthlyQuota, message: msg.slice(0, 140) }); } if (!data || (data.organic_results !== undefined && !Array.isArray(data.organic_results))) throw providerError(502);
     return data.organic_results || [];
   }
 
@@ -562,7 +562,7 @@ export function createPriceFinder({
     const response = await request(`https://serpapi.com/search.json?${params}`, { signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw providerError(response.status, response.headers?.get?.('retry-after'));
     const data = await response.json();
-    if (!data || data.error || (data.organic_results !== undefined && !Array.isArray(data.organic_results))) throw providerError(502);
+    if (data?.error) { const msg = String(data.error); const isMonthlyQuota = /run out of searches|quota|limit exceeded|credits|exhausted/i.test(msg); throw providerError(isMonthlyQuota ? 429 : 502, null, { isMonthlyQuota, message: msg.slice(0, 140) }); } if (!data || (data.organic_results !== undefined && !Array.isArray(data.organic_results))) throw providerError(502);
     return data.organic_results || [];
   }
 
@@ -687,7 +687,7 @@ export function createPriceFinder({
           const result = await (bypassCache
             ? (async () => { try { return { data: await tavilySearch(item, tavily, { includeDomains: [domain], query: `${item} price` }) }; } catch (error) { return { error }; } })()
             : getTavily(tvKey, async () => { try { return { data: await tavilySearch(item, tavily, { includeDomains: [domain], query: `${item} price` }) }; } catch (error) { return { error }; } }));
-          if (result.error) { console.warn('[tavily-site]', { domain, status: result.error.status || 0 }); tripCooldown('tavily', result.error); return; }
+          if (result.error) { tavilyError = result.error; console.warn('[tavily-site]', { domain, status: result.error.status || 0 }); tripCooldown('tavily', result.error); return; }
           tavilyOK = true;
           clearCooldown('tavily');
           for (const index of indexes) {
@@ -712,7 +712,7 @@ export function createPriceFinder({
           const result = await (bypassCache
             ? (async () => { try { return { data: await hasDataSearch(q, hasData) }; } catch (error) { return { error }; } })()
             : getHasData(hdKey, async () => { try { return { data: await hasDataSearch(q, hasData) }; } catch (error) { return { error }; } }));
-          if (result.error) { console.warn('[hasdata-site]', { domain, status: result.error.status || 0 }); tripCooldown('hasdata', result.error); return; }
+          if (result.error) { hasDataError = result.error; console.warn('[hasdata-site]', { domain, status: result.error.status || 0 }); tripCooldown('hasdata', result.error); return; }
           hasDataOK = true;
           clearCooldown('hasdata');
           for (const index of indexes) {
@@ -750,7 +750,7 @@ export function createPriceFinder({
           const result = await (bypassCache
             ? (async () => { try { return { data: await brightDataSearch(q, brightData, zone, { shoppingTab: false }) }; } catch (error) { return { error }; } })()
             : getBrightData(bdKey, async () => { try { return { data: await brightDataSearch(q, brightData, zone, { shoppingTab: false }) }; } catch (error) { return { error }; } }));
-          if (result.error) { console.warn('[brightdata-site]', { domain, status: result.error.status || 0 }); tripCooldown('brightdata', result.error); return; }
+          if (result.error) { brightDataError = result.error; console.warn('[brightdata-site]', { domain, status: result.error.status || 0 }); tripCooldown('brightdata', result.error); return; }
           brightDataOK = true;
           clearCooldown('brightdata');
           for (const index of indexes) {
@@ -826,7 +826,7 @@ export function createPriceFinder({
           const result = await (bypassCache
             ? (async () => { try { return { data: await tavilySearch(item, tavily, { includeDomains: DELIVERY_DOMAINS, query: q }) }; } catch (error) { return { error }; } })()
             : getTavily(tvKey, async () => { try { return { data: await tavilySearch(item, tavily, { includeDomains: DELIVERY_DOMAINS, query: q }) }; } catch (error) { return { error }; } }));
-          if (result.error) { console.warn('[delivery-tavily]', { store: name, status: result.error.status || 0 }); tripCooldown('tavily', result.error); return; }
+          if (result.error) { tavilyError = result.error; console.warn('[delivery-tavily]', { store: name, status: result.error.status || 0 }); tripCooldown('tavily', result.error); return; }
           tavilyOK = true;
           clearCooldown('tavily');
           for (const entry of result.data) {
@@ -849,7 +849,7 @@ export function createPriceFinder({
           const result = await (bypassCache
             ? (async () => { try { return { data: await hasDataSearch(q, hasData) }; } catch (error) { return { error }; } })()
             : getHasData(hdKey, async () => { try { return { data: await hasDataSearch(q, hasData) }; } catch (error) { return { error }; } }));
-          if (result.error) { console.warn('[delivery-hasdata]', { store: name, status: result.error.status || 0 }); tripCooldown('hasdata', result.error); return; }
+          if (result.error) { hasDataError = result.error; console.warn('[delivery-hasdata]', { store: name, status: result.error.status || 0 }); tripCooldown('hasdata', result.error); return; }
           hasDataOK = true;
           clearCooldown('hasdata');
           for (const entry of result.data) {
@@ -872,7 +872,7 @@ export function createPriceFinder({
           const result = await (bypassCache
             ? (async () => { try { return { data: await brightDataSearch(q, brightData, zone, { shoppingTab: false }) }; } catch (error) { return { error }; } })()
             : getBrightData(bdKey, async () => { try { return { data: await brightDataSearch(q, brightData, zone, { shoppingTab: false }) }; } catch (error) { return { error }; } }));
-          if (result.error) { console.warn('[delivery-brightdata]', { store: name, status: result.error.status || 0 }); tripCooldown('brightdata', result.error); return; }
+          if (result.error) { brightDataError = result.error; console.warn('[delivery-brightdata]', { store: name, status: result.error.status || 0 }); tripCooldown('brightdata', result.error); return; }
           brightDataOK = true;
           clearCooldown('brightdata');
           for (const entry of result.data) {
@@ -928,7 +928,7 @@ export function createPriceFinder({
                 if (price && url) offersByStore[index].push(listed(shop, r.title, price, url, 'unknown', r.thumbnail));
               }
             }
-          } catch {}
+          } catch (err) { serpError = err; tripCooldown('serpapi', err); }
         })());
       }
       if (amazonIndexes.length) {
@@ -944,7 +944,7 @@ export function createPriceFinder({
                 if (price && url) offersByStore[index].push(listed(shop, r.title, price, url, 'unknown', r.thumbnail));
               }
             }
-          } catch {}
+          } catch (err) { serpError = err; tripCooldown('serpapi', err); }
         })());
       }
       if (ebayIndexes.length) {
@@ -960,7 +960,7 @@ export function createPriceFinder({
                 if (price && url) offersByStore[index].push(listed(shop, r.title, price, url, 'unknown', r.thumbnail));
               }
             }
-          } catch {}
+          } catch (err) { serpError = err; tripCooldown('serpapi', err); }
         })());
       }
       if (uberEatsIndexes.length) {
@@ -981,7 +981,7 @@ export function createPriceFinder({
                 }
               }
             }
-          } catch {}
+          } catch (err) { serpError = err; tripCooldown('serpapi', err); }
         })());
       }
       if (walmartIndexes.length) {
@@ -1000,7 +1000,7 @@ export function createPriceFinder({
                 }
               }
             }
-          } catch {}
+          } catch (err) { serpError = err; tripCooldown('serpapi', err); }
         })());
       }
       if (targetIndexes.length) {
@@ -1020,7 +1020,7 @@ export function createPriceFinder({
                 }
               }
             }
-          } catch {}
+          } catch (err) { serpError = err; tripCooldown('serpapi', err); }
         })());
       }
       if (dedicatedTasks.length) await Promise.allSettled(dedicatedTasks);
@@ -1042,7 +1042,7 @@ export function createPriceFinder({
         try {
           const scopedResults = await (bypassCache ? serpSearch(scopedQuery, '', serp) : getSerp(scopedKey, () => serpSearch(scopedQuery, '', serp)));
           addShoppingMatches(scopedResults, group.indexes);
-        } catch {}
+        } catch (err) { serpError = err; tripCooldown('serpapi', err); }
       }));
     }
 
