@@ -344,6 +344,8 @@ export function createPriceFinder({
   brightDataKey = () => process.env.BRIGHTDATA_API_KEY,
   brightDataZone = () => process.env.BRIGHTDATA_SERP_ZONE || 'serp_api1',
   tavilyKey = () => process.env.TAVILY_API_KEY,
+  exaKey = () => process.env.EXA_API_KEY,
+  zenserpKey = () => process.env.ZENSERP_API_KEY,
   openPricesAdapter = fetchOpenPrices,
   maxStoreItems = MAX_STORE_ITEMS,
   maxProductCandidates = MAX_PRODUCT_CANDIDATES
@@ -354,6 +356,8 @@ export function createPriceFinder({
   const getTavily = sharedCache(SERP_CACHE_TTL_MS, now, providerResultTtl);
   const getHasData = sharedCache(SERP_CACHE_TTL_MS, now, providerResultTtl);
   const getBrightData = sharedCache(SERP_CACHE_TTL_MS, now, providerResultTtl);
+  const getExa = sharedCache(SERP_CACHE_TTL_MS, now, providerResultTtl);
+  const getZenserp = sharedCache(SERP_CACHE_TTL_MS, now, providerResultTtl);
   const providerCooldownUntil = new Map();
   const providerCalls = new Map();
   const isCoolingDown = name => now() < (providerCooldownUntil.get(name) || 0);
@@ -510,6 +514,47 @@ export function createPriceFinder({
     }));
   }
 
+  async function exaSearch(query, apiKey, opts = {}) {
+    const response = await request('https://api.exa.ai/search', {
+      method: 'POST',
+      headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, numResults: opts.num || 10, type: 'auto', contents: { text: { maxCharacters: 450 } }, ...(opts.includeDomains ? { includeDomains: opts.includeDomains } : {}) }),
+      signal: AbortSignal.timeout(30000)
+    });
+    if (!response.ok) {
+      const status = response.status;
+      const bodyHint = (await response.text().catch(() => '')).slice(0, 200).replace(/\s+/g, ' ');
+      const isMonthlyQuota = [402, 432, 433].includes(status) || (status === 403 && /quota|credit|limit|exhaust|plan|insufficient/i.test(bodyHint)) || /quota|credit|limit|exhaust|insufficient/i.test(bodyHint);
+      throw providerError(status, response.headers?.get?.('retry-after'), { isMonthlyQuota, message: bodyHint });
+    }
+    const data = await response.json();
+    if (!Array.isArray(data?.results)) throw providerError(502);
+    return data.results.map(r => ({ title: r.title, link: r.url, snippet: r.text || (Array.isArray(r.highlights) ? r.highlights.join(' ') : '') }));
+  }
+
+  async function zenserpSearch(query, apiKey, opts = {}) {
+    const url = 'https://app.zenserp.com/api/v2/search?q=' + encodeURIComponent(query) + '&num=' + encodeURIComponent(opts.num || 10) + '&location=United+States' + (opts.shoppingTab ? '&tbm=shop' : '');
+    const response = await request(url, {
+      headers: { apikey: apiKey },
+      signal: AbortSignal.timeout(30000)
+    });
+    if (!response.ok) {
+      const status = response.status;
+      const bodyHint = (await response.text().catch(() => '')).slice(0, 200).replace(/\s+/g, ' ');
+      const isMonthlyQuota = [402, 432, 433].includes(status) || (status === 403 && /quota|credit|limit|exhaust|plan|insufficient/i.test(bodyHint)) || /quota|credit|limit|exhaust|insufficient/i.test(bodyHint);
+      throw providerError(status, response.headers?.get?.('retry-after'), { isMonthlyQuota, message: bodyHint });
+    }
+    const data = await response.json();
+    if (data?.error) {
+      const msg = String(data.error);
+      const isMonthlyQuota = /quota|credit|limit|exhaust|insufficient/i.test(msg);
+      throw providerError(isMonthlyQuota ? 429 : 502, null, { isMonthlyQuota, message: msg.slice(0, 140) });
+    }
+    const shoppingRows = Array.isArray(data?.shopping_results) ? data.shopping_results.map(r => ({ title: r.title, link: r.link, price: r.price, source: r.source })) : [];
+    const organicRows = Array.isArray(data?.organic) ? data.organic.map(r => ({ title: r.title, link: r.url, snippet: r.description || '' })) : [];
+    return [...shoppingRows, ...organicRows];
+  }
+
   async function amazonFreshSearch(item, zip, key) {
     const params = new URLSearchParams({ engine: 'amazon_fresh', k: item, amazon_domain: 'amazon.com', api_key: key });
     if (/^\d{5}$/.test(zip)) params.set('delivery_zip', zip);
@@ -595,16 +640,16 @@ export function createPriceFinder({
   }
 
   const lookup = async ({ item, stores, zip = '', availabilityOnly = false, bypassCache = false }) => {
-    const serp = serpKey(), hasData = hasDataKey(), brightData = brightDataKey(), zone = brightDataZone();
+    const serp = serpKey(), hasData = hasDataKey(), brightData = brightDataKey(), zone = brightDataZone(), exa = exaKey(), zenserp = zenserpKey();
     const tavily = availabilityOnly ? '' : tavilyKey();
-    if (!serp && !hasData && !brightData && !tavily) throw Object.assign(new Error('Price service is not configured.'), { status: 503 });
+    if (!serp && !hasData && !brightData && !tavily && !exa && !zenserp) throw Object.assign(new Error('Price service is not configured.'), { status: 503 });
 
     const cleanZip = String(zip || '').trim().slice(0, 5);
     const itemKey = normalize(item);
     const serpCacheKey = `${itemKey}|${cleanZip}`;
     let shopping = [], web = [];
-    let serpError, hasDataError, brightDataError, tavilyError;
-    let serpOK = false, hasDataOK = false, brightDataOK = false, tavilyOK = false;
+    let serpError, hasDataError, brightDataError, tavilyError, exaError, zenserpError;
+    let serpOK = false, hasDataOK = false, brightDataOK = false, tavilyOK = false, exaOK = false, zenserpOK = false;
 
     // Collect per-store offers into arrays (never collapse to [0] early!).
     const offersByStore = stores.map(() => []);
@@ -778,6 +823,31 @@ export function createPriceFinder({
         clearCooldown('brightdata');
         addShoppingMatches(shopping, stores.map((_, i) => i));
       } catch (error) { brightDataError = error; tripCooldown('brightdata', error); }
+    }
+
+    // 3a) Exa FOURTH (site/domain scoped search for chains < 4)
+    if (exa && !isCoolingDown('exa') && offersByStore.some(list => list.length < 5)) {
+      await Promise.allSettled(collectByDomain(4).map(async ({ domain, indexes }) => {
+        const q = item + ' price';
+        const exaKeyStr = itemKey + '|exa-site:' + domain;
+        try {
+          const result = await (bypassCache
+            ? (async () => { try { return { data: await exaSearch(q, exa, { includeDomains: [domain] }) }; } catch (error) { return { error }; } })()
+            : getExa(exaKeyStr, async () => { try { return { data: await exaSearch(q, exa, { includeDomains: [domain] }) }; } catch (error) { return { error }; } }));
+          if (result.error) { exaError = result.error; console.warn('[exa-site]', { domain, status: result.error.status || 0 }); tripCooldown('exa', result.error); return; }
+          exaOK = true;
+          clearCooldown('exa');
+          for (const index of indexes) {
+            const shop = stores[index];
+            for (const entry of result.data) {
+              if (!matchingItem(entry.title, item) || isNoiseResultUrl(entry.link)) continue;
+              const url = directUrl(entry.link, shop) || matchedDomainUrl(entry.link, domain);
+              const price = priceFromSnippet(entry, item);
+              if (price && url) offersByStore[index].push(listed(shop, entry.title, price, url));
+            }
+          }
+        } catch (err) { exaError = err; tripCooldown('exa', err); console.warn('[exa-site]', { domain, message: String(err?.message || err).slice(0, 120) }); }
+      }));
     }
 
     // 3b) Delivery platform fallback (Instacart, DoorDash, Uber Eats) for local stores still at 0 offers.
@@ -1128,6 +1198,45 @@ export function createPriceFinder({
       }
     }
 
+    // 3d) Zenserp LAST-RESORT BACKUP (concentrated site: search capped at 4 chains + shopping fallback)
+    if (zenserp && !isCoolingDown('zenserp') && offersByStore.some(list => list.length < 5)) {
+      await Promise.allSettled(collectByDomain(5).slice(0, 4).map(async ({ domain, indexes }) => {
+        const q = 'site:' + domain + ' ' + item;
+        const zsKey = itemKey + '|zs-site:' + domain;
+        try {
+          const result = await (bypassCache
+            ? (async () => { try { return { data: await zenserpSearch(q, zenserp, { shoppingTab: false }) }; } catch (error) { return { error }; } })()
+            : getZenserp(zsKey, async () => { try { return { data: await zenserpSearch(q, zenserp, { shoppingTab: false }) }; } catch (error) { return { error }; } }));
+          if (result.error) { zenserpError = result.error; console.warn('[zenserp-site]', { domain, status: result.error.status || 0 }); tripCooldown('zenserp', result.error); return; }
+          zenserpOK = true;
+          clearCooldown('zenserp');
+          for (const index of indexes) {
+            const shop = stores[index];
+            for (const entry of result.data) {
+              if (!matchingItem(entry.title, item) || isNoiseResultUrl(entry.link)) continue;
+              const url = directUrl(entry.link, shop) || matchedDomainUrl(entry.link, domain);
+              const price = explicitPrice(entry) || priceFromSnippet(entry, item);
+              if (price && url) offersByStore[index].push(listed(shop, entry.title, price, url));
+            }
+          }
+        } catch (err) { zenserpError = err; tripCooldown('zenserp', err); console.warn('[zenserp-site]', { domain, message: String(err?.message || err).slice(0, 120) }); }
+      }));
+    }
+
+    if (zenserp && !isCoolingDown('zenserp') && shopping.length === 0 && offersByStore.some(list => list.length < 5)) {
+      try {
+        const zsShopKey = itemKey + '|zs-shop';
+        const result = await (bypassCache
+          ? (async () => { try { return { data: await zenserpSearch(item, zenserp, { shoppingTab: true }) }; } catch (error) { return { error }; } })()
+          : getZenserp(zsShopKey, async () => { try { return { data: await zenserpSearch(item, zenserp, { shoppingTab: true }) }; } catch (error) { return { error }; } }));
+        if (result.error) throw result.error;
+        shopping = result.data;
+        zenserpOK = true;
+        clearCooldown('zenserp');
+        addShoppingMatches(shopping, stores.map((_, i) => i));
+      } catch (error) { zenserpError = error; tripCooldown('zenserp', error); }
+    }
+
     // 4) Merge per-store adapter results (Open Prices).
     const adapterResults = await Promise.all(adapterPromises);
     adapterResults.forEach((settledPair, index) => {
@@ -1142,16 +1251,16 @@ export function createPriceFinder({
     if (availabilityOnly && serpError && !offersByStore.some(list => list.some(o => o?.availability?.online && o.availability.online !== 'unknown'))) {
       throw serpError;
     }
-    const anyProviderOK = serpOK || hasDataOK || brightDataOK || tavilyOK;
+    const anyProviderOK = serpOK || hasDataOK || brightDataOK || exaOK || zenserpOK || tavilyOK;
     if (!anyProviderOK && !anyOffers) {
-      throw tavilyError || brightDataError || hasDataError || serpError || Object.assign(new Error('No provider available.'), { status: 503 });
+      throw tavilyError || hasDataError || brightDataError || exaError || serpError || zenserpError || Object.assign(new Error('No provider available.'), { status: 503 });
     }
 
     return stores.map((shop, index) => summarizeStoreOffers(shop, item, offersByStore[index], { maxItems: maxStoreItems }));
   };
   lookup.getStats = () => {
     const out = {};
-    for (const name of ['tavily', 'hasdata', 'brightdata', 'serpapi']) {
+    for (const name of ['tavily', 'hasdata', 'brightdata', 'exa', 'serpapi', 'zenserp']) {
       const remMs = Math.max(0, (providerCooldownUntil.get(name) || 0) - now());
       out[name] = {
         usedThisBoot: providerCalls.get(name) || 0,
