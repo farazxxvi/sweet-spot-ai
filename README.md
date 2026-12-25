@@ -37,9 +37,10 @@
 
 <h2 id="features">What Makes It Sweet (Features)</h2>
 
-- **Nearby Store & Online Price Search:** Type any treat and your ZIP code or town to compare real local supermarket and online store prices in one view.
+- **Current-Location-First Price Search:** Automatically uses your current location to find nearby supermarkets and online store prices around you — entering an address, town, or ZIP code is always optional.
 - **Chain Grouping with `$min – $max` Ranges:** Automatically clusters multiple listings from the same store chain and displays clean `$min – $max` price ranges instead of clutter.
 - **Unit / Per-Ounce Price Filtering:** Compare actual value across different bag sizes so you know which pack truly hits the *sweet spot*.
+- **Results Sort & Filter Bar:** Instantly sort results by **Best match**, **Price (lowest/highest)**, **Distance (closest/furthest)**, **Value (cheapest/priciest nearby)**, or **Most options**, plus quick toggle chips (**All**, **Priced only**, **In-store only**, **Online only**, **Under $5**).
 - **Canonical Store Logos:** Recognizes major chains and surfaces crisp, consistent store branding beside results.
 - **Open Food Facts Nutrition, Photos & Scannable SVG Barcodes:** Pulls product images, nutrition panels, and generates crisp scannable SVG barcodes using **`JsBarcode`** (from Open Food Facts product codes — *note: live camera barcode scanning isn't built yet; see [Roadmap](#roadmap)*).
 - **Fast Lazy-Loaded Library & Local Caching:** Heavy product/nutrition libraries load on demand, with a **7-day `localStorage` cache** to keep repeat lookups snappy.
@@ -53,12 +54,12 @@
 <h2 id="how-it-works">How It Works &amp; Architecture</h2>
 
 <p align="center">
-  <img src="./assets/sweetspot-walkthrough.svg" alt="3-step SweetSpot walkthrough: Search a Treat + ZIP, Compare Store Ranges, Nutrition & SVG Barcode" width="100%" />
+  <img src="./assets/sweetspot-walkthrough.svg" alt="3-step SweetSpot walkthrough: Search Near You, Compare Store Ranges, Nutrition & SVG Barcode" width="100%" />
 </p>
 
 Under the hood, SweetSpot splits cleanly into a static **frontend** and a lightweight **Node.js/Express backend**:
 
-1. **Browser Frontend (`GitHub Pages`) → Render Node Backend:** When you search for a treat + ZIP/town, the app sends your query to the hosted Node.js API on Render.
+1. **Browser Frontend (`GitHub Pages`) → Render Node Backend:** When you search for a treat using your current location (or an optional address/ZIP fallback), the app sends your query to the hosted Node.js API on Render.
 2. **Search Provider Fallback Chain with Cooldown Circuit Breakers:** To keep results fast and resilient without burning through a single quota, the backend queries providers in priority order and automatically cools down failing or rate-limited ones:
    - **Primary:** Tavily → HasData → Bright Data
    - **Backup:** SerpApi
