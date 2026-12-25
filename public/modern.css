@@ -544,3 +544,19 @@ html[data-color-scheme=dark] .ss-chip.is-active {
   font-size: 0.9rem;
   text-align: center;
 }
+.ss-sort-icon-slot {
+  display: inline-flex;
+  align-items: center;
+  border-left: 1px solid var(--line, #ead9e8);
+  padding-left: 0.34rem;
+  margin-left: 0.04rem;
+}
+
+.ss-sort-icon-slot[hidden],
+.ss-filter-label[hidden] {
+  display: none !important;
+}
+
+html[data-color-scheme=dark] .ss-sort-icon-slot {
+  border-left-color: var(--line, #614a60);
+}
