@@ -496,11 +496,11 @@ export function createPriceFinder({
     }
     const text = await response.text();
     let data;
-    try { data = JSON.parse(text); } catch { throw providerError(502); }
+    try { data = JSON.parse(text); } catch { throw providerError(502); } let payload = data; if (payload && payload.body) { if (typeof payload.body === 'string') { try { payload = JSON.parse(payload.body); } catch {} } else if (typeof payload.body === 'object') { payload = payload.body; } }
     const rows = [
-      ...(Array.isArray(data?.shopping) ? data.shopping : []),
-      ...(Array.isArray(data?.shopping_results) ? data.shopping_results : []),
-      ...(Array.isArray(data?.organic) ? data.organic : [])
+      ...(Array.isArray(payload?.shopping) ? payload.shopping : []),
+      ...(Array.isArray(payload?.shopping_results) ? payload.shopping_results : []),
+      ...(Array.isArray(payload?.organic) ? payload.organic : []), ...(Array.isArray(payload?.organic_results) ? payload.organic_results : [])
     ];
     return rows.map(r => ({
       title: r.title,
@@ -518,7 +518,7 @@ export function createPriceFinder({
     const response = await request('https://api.exa.ai/search', {
       method: 'POST',
       headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, numResults: opts.num || 10, type: 'auto', contents: { text: { maxCharacters: 450 } }, ...(opts.includeDomains ? { includeDomains: opts.includeDomains } : {}) }),
+      body: JSON.stringify({ query, numResults: opts.num || 15, type: 'auto', contents: { text: { maxCharacters: 1200 }, highlights: { numSentences: 3, highlightsPerUrl: 3 } }, ...(opts.includeDomains ? { includeDomains: opts.includeDomains } : {}) }),
       signal: AbortSignal.timeout(30000)
     });
     if (!response.ok) {
@@ -529,11 +529,11 @@ export function createPriceFinder({
     }
     const data = await response.json();
     if (!Array.isArray(data?.results)) throw providerError(502);
-    return data.results.map(r => ({ title: r.title, link: r.url, snippet: r.text || (Array.isArray(r.highlights) ? r.highlights.join(' ') : '') }));
+    return data.results.map(r => { const txt = [Array.isArray(r.highlights) ? r.highlights.join(' ') : '', r.text || ''].filter(Boolean).join(' '); return { title: r.title, link: r.url, url: r.url, snippet: txt, content: txt }; });
   }
 
   async function zenserpSearch(query, apiKey, opts = {}) {
-    const url = 'https://app.zenserp.com/api/v2/search?q=' + encodeURIComponent(query) + '&num=' + encodeURIComponent(opts.num || 10) + '&location=United+States' + (opts.shoppingTab ? '&tbm=shop' : '');
+    const url = 'https://app.zenserp.com/api/v2/search?q=' + encodeURIComponent(query) + '&num=' + encodeURIComponent(opts.num || 15) + '&location=United+States' + (opts.shoppingTab ? '&tbm=shop' : '');
     const response = await request(url, {
       headers: { apikey: apiKey },
       signal: AbortSignal.timeout(30000)
@@ -550,8 +550,8 @@ export function createPriceFinder({
       const isMonthlyQuota = /quota|credit|limit|exhaust|insufficient/i.test(msg);
       throw providerError(isMonthlyQuota ? 429 : 502, null, { isMonthlyQuota, message: msg.slice(0, 140) });
     }
-    const shoppingRows = Array.isArray(data?.shopping_results) ? data.shopping_results.map(r => ({ title: r.title, link: r.link, price: r.price, source: r.source })) : [];
-    const organicRows = Array.isArray(data?.organic) ? data.organic.map(r => ({ title: r.title, link: r.url, snippet: r.description || '' })) : [];
+    const shoppingRows = Array.isArray(data?.shopping_results) ? data.shopping_results.map(r => ({ title: r.title, link: r.link, price: r.price, source: r.source, extracted_price: r.price_parsed ?? r.extracted_price })) : [];
+    const organicRows = Array.isArray(data?.organic) ? data.organic.map(r => { const d = r.description || ''; return { title: r.title, link: r.url, url: r.url, snippet: d, content: d }; }) : [];
     return [...shoppingRows, ...organicRows];
   }
 
@@ -773,13 +773,13 @@ export function createPriceFinder({
       }));
     }
 
-    if (hasData && !isCoolingDown('hasdata') && shopping.length === 0 && offersByStore.some(list => list.length < 5)) {
+    if (hasData && !isCoolingDown('hasdata') && offersByStore.some(list => list.length < 5)) {
       try {
         const result = await (bypassCache
           ? (async () => { try { return { data: await hasDataSearch(item, hasData) }; } catch (error) { return { error }; } })()
           : getHasData(itemKey, async () => { try { return { data: await hasDataSearch(item, hasData) }; } catch (error) { return { error }; } }));
         if (result.error) throw result.error;
-        shopping = result.data;
+        shopping = shopping.concat(result.data);
         hasDataOK = true;
         clearCooldown('hasdata');
         addShoppingMatches(shopping, stores.map((_, i) => i));
@@ -811,14 +811,14 @@ export function createPriceFinder({
       }));
     }
 
-    if (brightData && !isCoolingDown('brightdata') && shopping.length === 0 && offersByStore.some(list => list.length < 5)) {
+    if (brightData && !isCoolingDown('brightdata') && offersByStore.some(list => list.length < 5)) {
       try {
         const bdKey = `${itemKey}|zone:${zone}|shop`;
         const result = await (bypassCache
           ? (async () => { try { return { data: await brightDataSearch(item, brightData, zone, { shoppingTab: true }) }; } catch (error) { return { error }; } })()
           : getBrightData(bdKey, async () => { try { return { data: await brightDataSearch(item, brightData, zone, { shoppingTab: true }) }; } catch (error) { return { error }; } }));
         if (result.error) throw result.error;
-        shopping = result.data;
+        shopping = shopping.concat(result.data);
         brightDataOK = true;
         clearCooldown('brightdata');
         addShoppingMatches(shopping, stores.map((_, i) => i));
@@ -1200,7 +1200,7 @@ export function createPriceFinder({
 
     // 3d) Zenserp LAST-RESORT BACKUP (concentrated site: search capped at 4 chains + shopping fallback)
     if (zenserp && !isCoolingDown('zenserp') && offersByStore.some(list => list.length < 5)) {
-      await Promise.allSettled(collectByDomain(5).slice(0, 4).map(async ({ domain, indexes }) => {
+      await Promise.allSettled(collectByDomain(5).map(async ({ domain, indexes }) => {
         const q = 'site:' + domain + ' ' + item;
         const zsKey = itemKey + '|zs-site:' + domain;
         try {
@@ -1223,14 +1223,14 @@ export function createPriceFinder({
       }));
     }
 
-    if (zenserp && !isCoolingDown('zenserp') && shopping.length === 0 && offersByStore.some(list => list.length < 5)) {
+    if (zenserp && !isCoolingDown('zenserp') && offersByStore.some(list => list.length < 5)) {
       try {
         const zsShopKey = itemKey + '|zs-shop';
         const result = await (bypassCache
           ? (async () => { try { return { data: await zenserpSearch(item, zenserp, { shoppingTab: true }) }; } catch (error) { return { error }; } })()
           : getZenserp(zsShopKey, async () => { try { return { data: await zenserpSearch(item, zenserp, { shoppingTab: true }) }; } catch (error) { return { error }; } }));
         if (result.error) throw result.error;
-        shopping = result.data;
+        shopping = shopping.concat(result.data);
         zenserpOK = true;
         clearCooldown('zenserp');
         addShoppingMatches(shopping, stores.map((_, i) => i));
