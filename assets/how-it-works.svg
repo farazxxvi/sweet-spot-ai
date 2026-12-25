@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="How SweetSpot Works in 3 Easy Steps">
+<defs>
+<filter id="cardShadow" x="-6%" y="-8%" width="112%" height="122%">
+<feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#6d1f4e" flood-opacity="0.09"/>
+</filter>
+</defs>
+<rect x="1" y="1" width="1198" height="298" rx="20" fill="#fff7fb" stroke="#f3d4e3" stroke-width="2"/>
+<text x="600" y="45" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="22" font-weight="800" fill="#3b1130">How SweetSpot Works in 3 Easy Steps</text>
+<g filter="url(#cardShadow)">
+<rect x="42" y="72" width="344" height="196" rx="16" fill="#ffffff" stroke="#f3d4e3" stroke-width="1.2"/>
+</g>
+<circle cx="84" cy="110" r="18" fill="#6d1f4e"/>
+<text x="84" y="116" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="16" font-weight="800" fill="#ffffff">1</text>
+<text x="114" y="116" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#3b1130">Pick or search a treat</text>
+<text x="66" y="156" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" fill="#5e3a52">Type any snack, cookie, drink, or grocery</text>
+<text x="66" y="176" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" fill="#5e3a52">&#8212; or tap a favorite from the 72-item</text>
+<text x="66" y="196" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" fill="#5e3a52">library.</text>
+<rect x="66" y="220" width="152" height="28" rx="14" fill="#fceaf3" stroke="#f3d4e3" stroke-width="1"/>
+<text x="142" y="239" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6d1f4e">Enter your ZIP once</text>
+<text x="407" y="178" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#a23b6f">&#8594;</text>
+<g filter="url(#cardShadow)">
+<rect x="428" y="72" width="344" height="196" rx="16" fill="#ffffff" stroke="#f3d4e3" stroke-width="1.2"/>
+</g>
+<circle cx="470" cy="110" r="18" fill="#6d1f4e"/>
+<text x="470" y="116" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="16" font-weight="800" fill="#ffffff">2</text>
+<text x="500" y="116" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#3b1130">Compare prices fast</text>
+<text x="452" y="156" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" fill="#5e3a52">See nearby stores grouped by chain with</text>
+<text x="452" y="176" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" fill="#5e3a52">$min&#8211;$max ranges, real logos, plus</text>
+<text x="452" y="196" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" fill="#5e3a52">Amazon, eBay &amp; Uber Eats.</text>
+<rect x="452" y="220" width="136" height="28" rx="14" fill="#fceaf3" stroke="#f3d4e3" stroke-width="1"/>
+<text x="520" y="239" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6d1f4e">No per-oz clutter</text>
+<text x="793" y="178" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#a23b6f">&#8594;</text>
+<g filter="url(#cardShadow)">
+<rect x="814" y="72" width="344" height="196" rx="16" fill="#ffffff" stroke="#f3d4e3" stroke-width="1.2"/>
+</g>
+<circle cx="856" cy="110" r="18" fill="#6d1f4e"/>
+<text x="856" y="116" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="16" font-weight="800" fill="#ffffff">3</text>
+<text x="886" y="116" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#3b1130">Tap &#9432; for full facts</text>
+<text x="838" y="156" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" fill="#5e3a52">Open a scannable barcode, nutrition</text>
+<text x="838" y="176" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" fill="#5e3a52">table, allergens, Vegan/Palm-oil tags</text>
+<text x="838" y="196" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" fill="#5e3a52">&amp; label photos.</text>
+<rect x="838" y="220" width="194" height="28" rx="14" fill="#fceaf3" stroke="#f3d4e3" stroke-width="1"/>
+<text x="935" y="239" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6d1f4e">Powered by Open Food Facts</text>
+</svg>
