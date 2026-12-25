@@ -48,56 +48,64 @@
   <line x1="762" y1="170" x2="836" y2="170" stroke="#7C3AED" stroke-width="4.5" stroke-linecap="round" class="dash-flow"/>
   <polygon points="832,162 846,170 832,178" fill="#7C3AED"/>
 
-  <g class="card-1" transform="translate(52, 76)" filter="url(#cardShadow)">
-    <rect width="308" height="186" rx="20" fill="#FFFFFF" stroke="#F472B6" stroke-width="3" class="step-1"/>
-    <circle cx="34" cy="34" r="16" fill="#FCE7F3"/>
-    <text x="34" y="39" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="14" font-weight="800" fill="#BE185D">1</text>
-    <g transform="translate(154, 72)">
-      <rect x="-46" y="-14" width="60" height="28" rx="14" fill="#FDF2F8" stroke="#FBCFE8" stroke-width="2"/>
-      <line x1="-32" y1="0" x2="0" y2="0" stroke="#F472B6" stroke-width="4" stroke-linecap="round"/>
-      <g class="lens-move">
-        <circle cx="18" cy="-4" r="17" fill="#FFFFFF" fill-opacity="0.9" stroke="#EC4899" stroke-width="4"/>
-        <line x1="30" y1="8" x2="42" y2="20" stroke="#EC4899" stroke-width="5" stroke-linecap="round"/>
+  <g transform="translate(52, 76)" filter="url(#cardShadow)">
+    <g class="card-1">
+      <rect width="308" height="186" rx="20" fill="#FFFFFF" stroke="#F472B6" stroke-width="3" class="step-1"/>
+      <circle cx="34" cy="34" r="16" fill="#FCE7F3"/>
+      <text x="34" y="39" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="14" font-weight="800" fill="#BE185D">1</text>
+      <g transform="translate(154, 72)">
+        <rect x="-46" y="-14" width="60" height="28" rx="14" fill="#FDF2F8" stroke="#FBCFE8" stroke-width="2"/>
+        <line x1="-32" y1="0" x2="0" y2="0" stroke="#F472B6" stroke-width="4" stroke-linecap="round"/>
+        <g class="lens-move">
+          <circle cx="18" cy="-4" r="17" fill="#FFFFFF" fill-opacity="0.9" stroke="#EC4899" stroke-width="4"/>
+          <line x1="30" y1="8" x2="42" y2="20" stroke="#EC4899" stroke-width="5" stroke-linecap="round"/>
+        </g>
       </g>
+      <text x="154" y="128" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="800" fill="#1F2937">Search a Treat + ZIP</text>
+      <text x="154" y="151" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">Type any snack craving and your</text>
+      <text x="154" y="168" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">ZIP code or town to start searching.</text>
     </g>
-    <text x="154" y="128" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="800" fill="#1F2937">Search a Treat + ZIP</text>
-    <text x="154" y="151" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">Type any snack craving and your</text>
-    <text x="154" y="168" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">ZIP code or town to start searching.</text>
   </g>
 
-  <g class="card-2" transform="translate(446, 76)" filter="url(#cardShadow)">
-    <rect width="308" height="186" rx="20" fill="#FFFFFF" stroke="#8B5CF6" stroke-width="3" class="step-2"/>
-    <circle cx="34" cy="34" r="16" fill="#EDE9FE"/>
-    <text x="34" y="39" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="14" font-weight="800" fill="#6D28D9">2</text>
-    <g transform="translate(154, 72)">
-      <circle cx="0" cy="4" r="15" fill="none" stroke="#8B5CF6" stroke-width="3" class="radar-ring"/>
-      <circle cx="0" cy="4" r="15" fill="none" stroke="#EC4899" stroke-width="2.5" class="radar-ring-2"/>
-      <path d="M0,-24 C-14,-24 -24,-13 -24,0 C-24,15 0,32 0,32 C0,32 24,15 24,0 C24,-13 14,-24 0,-24 Z" fill="#7C3AED"/>
-      <circle cx="0" cy="-1" r="8" fill="#FFFFFF"/>
-      <circle cx="0" cy="-1" r="4" fill="#EC4899"/>
+  <g transform="translate(446, 76)" filter="url(#cardShadow)">
+    <g class="card-2">
+      <rect width="308" height="186" rx="20" fill="#FFFFFF" stroke="#8B5CF6" stroke-width="3" class="step-2"/>
+      <circle cx="34" cy="34" r="16" fill="#EDE9FE"/>
+      <text x="34" y="39" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="14" font-weight="800" fill="#6D28D9">2</text>
+      <g transform="translate(154, 72)">
+        <circle cx="0" cy="4" r="15" fill="none" stroke="#8B5CF6" stroke-width="3" class="radar-ring"/>
+        <circle cx="0" cy="4" r="15" fill="none" stroke="#EC4899" stroke-width="2.5" class="radar-ring-2"/>
+        <path d="M0,-24 C-14,-24 -24,-13 -24,0 C-24,15 0,32 0,32 C0,32 24,15 24,0 C24,-13 14,-24 0,-24 Z" fill="#7C3AED"/>
+        <circle cx="0" cy="-1" r="8" fill="#FFFFFF"/>
+        <circle cx="0" cy="-1" r="4" fill="#EC4899"/>
+      </g>
+      <text x="154" y="128" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="800" fill="#1F2937">Compare Store Ranges</text>
+      <text x="154" y="151" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">See grouped $min–$max prices &amp;</text>
+      <text x="154" y="168" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">per-oz unit rates across chains.</text>
     </g>
-    <text x="154" y="128" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="800" fill="#1F2937">Compare Store Ranges</text>
-    <text x="154" y="151" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">See grouped $min–$max prices &amp;</text>
-    <text x="154" y="168" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">per-oz unit rates across chains.</text>
   </g>
 
-  <g class="card-3" transform="translate(840, 76)" filter="url(#cardShadow)">
-    <rect width="308" height="186" rx="20" fill="#FFFFFF" stroke="#F59E0B" stroke-width="3" class="step-3"/>
-    <circle cx="34" cy="34" r="16" fill="#FEF3C7"/>
-    <text x="34" y="39" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="14" font-weight="800" fill="#B45309">3</text>
-    <g transform="translate(154, 72)" class="spark-pop">
-      <rect x="-32" y="-18" width="64" height="36" rx="8" fill="#FEF3C7" stroke="#F59E0B" stroke-width="2.5"/>
-      <rect x="-24" y="-10" width="4" height="20" fill="#374151"/>
-      <rect x="-17" y="-10" width="2" height="20" fill="#374151"/>
-      <rect x="-11" y="-10" width="5" height="20" fill="#374151"/>
-      <rect x="-2" y="-10" width="3" height="20" fill="#374151"/>
-      <rect x="4" y="-10" width="6" height="20" fill="#374151"/>
-      <rect x="13" y="-10" width="2" height="20" fill="#374151"/>
-      <rect x="19" y="-10" width="4" height="20" fill="#374151"/>
-      <path d="M26,-24 L28.5,-17 L35.5,-14.5 L28.5,-12 L26,-5 L23.5,-12 L16.5,-14.5 L23.5,-17 Z" fill="#EC4899"/>
+  <g transform="translate(840, 76)" filter="url(#cardShadow)">
+    <g class="card-3">
+      <rect width="308" height="186" rx="20" fill="#FFFFFF" stroke="#F59E0B" stroke-width="3" class="step-3"/>
+      <circle cx="34" cy="34" r="16" fill="#FEF3C7"/>
+      <text x="34" y="39" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="14" font-weight="800" fill="#B45309">3</text>
+      <g transform="translate(154, 72)">
+        <g class="spark-pop">
+          <rect x="-32" y="-18" width="64" height="36" rx="8" fill="#FEF3C7" stroke="#F59E0B" stroke-width="2.5"/>
+          <rect x="-24" y="-10" width="4" height="20" fill="#374151"/>
+          <rect x="-17" y="-10" width="2" height="20" fill="#374151"/>
+          <rect x="-11" y="-10" width="5" height="20" fill="#374151"/>
+          <rect x="-2" y="-10" width="3" height="20" fill="#374151"/>
+          <rect x="4" y="-10" width="6" height="20" fill="#374151"/>
+          <rect x="13" y="-10" width="2" height="20" fill="#374151"/>
+          <rect x="19" y="-10" width="4" height="20" fill="#374151"/>
+          <path d="M26,-24 L28.5,-17 L35.5,-14.5 L28.5,-12 L26,-5 L23.5,-12 L16.5,-14.5 L23.5,-17 Z" fill="#EC4899"/>
+        </g>
+      </g>
+      <text x="154" y="128" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="800" fill="#1F2937">Nutrition &amp; SVG Barcode</text>
+      <text x="154" y="151" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">Inspect Open Food Facts details</text>
+      <text x="154" y="168" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">&amp; scannable JsBarcode SVG output.</text>
     </g>
-    <text x="154" y="128" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="800" fill="#1F2937">Nutrition &amp; SVG Barcode</text>
-    <text x="154" y="151" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">Inspect Open Food Facts details</text>
-    <text x="154" y="168" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">&amp; scannable JsBarcode SVG output.</text>
   </g>
 </svg>
