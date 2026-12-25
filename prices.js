@@ -652,7 +652,7 @@ export function createPriceFinder({
     let serpOK = false, hasDataOK = false, brightDataOK = false, tavilyOK = false, exaOK = false, zenserpOK = false;
 
     // Collect per-store offers into arrays (never collapse to [0] early!).
-    const offersByStore = stores.map(() => []); const totalPricedOffers = () => { const seen = new Set(); for (const list of offersByStore) { for (const o of list) { if (o && validPrice(o.price) && typeof o.sourceUrl === 'string' && o.sourceUrl) { seen.add(normalize(o.store) + '|' + normalize(o.productName) + '|' + o.price.toFixed(2) + '|' + o.sourceUrl.split('?')[0].replace(/\/$/, '').toLowerCase()); } } } return seen.size; }; const needsMoreOffers = (minTotal = 25, minPerStore = 5) => totalPricedOffers() < minTotal || offersByStore.some(list => list.length < minPerStore);
+    const offersByStore = stores.map(() => []); const totalPricedOffers = () => { const seen = new Set(); for (const list of offersByStore) { for (const o of list) { if (o && validPrice(o.price) && typeof o.sourceUrl === 'string' && o.sourceUrl) { seen.add(normalize(o.store) + '|' + normalize(o.productName) + '|' + o.price.toFixed(2) + '|' + o.sourceUrl.split('?')[0].replace(/\/$/, '').toLowerCase()); } } } return seen.size; }; const needsMoreOffers = (minTotal = 20, minPerStore = 5) => totalPricedOffers() < minTotal;
 
     // Fire zero-key / optional direct store adapters in parallel with short timeout.
     const adapterPromises = stores.map(shop =>
