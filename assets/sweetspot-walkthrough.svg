@@ -1,108 +1,103 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 290" width="1200" height="290" role="img" aria-label="Animated 3-step SweetSpot walkthrough">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 296" width="1200" height="296" role="img" aria-label="Animated 3-step SweetSpot walkthrough">
   <defs>
     <linearGradient id="walkBg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#FFF5F8"/>
-      <stop offset="50%" stop-color="#F8F5FF"/>
-      <stop offset="100%" stop-color="#F0F9FF"/>
+      <stop offset="50%" stop-color="#F5F3FF"/>
+      <stop offset="100%" stop-color="#EFF6FF"/>
     </linearGradient>
     <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="125%">
-      <feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#64748B" flood-opacity="0.12"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#64748B" flood-opacity="0.14"/>
     </filter>
   </defs>
 
   <style>
-    .dash-flow {
-      stroke-dasharray: 10 8;
-      animation: dashMarch 1.4s linear infinite;
-    }
-    .step-1 { animation: stepGlow 6s ease-in-out infinite; }
-    .step-2 { animation: stepGlow 6s ease-in-out infinite; animation-delay: 2s; }
-    .step-3 { animation: stepGlow 6s ease-in-out infinite; animation-delay: 4s; }
-    .lens-move { animation: lensMove 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-    .radar-ring { animation: radarPulse 2.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
-    .spark-pop { animation: sparkPop 2.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    .dash-flow { stroke-dasharray: 10 8; animation: dashMarch 1.15s linear infinite; }
+    .card-1 { animation: cardBob 4.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    .card-2 { animation: cardBob 4.2s ease-in-out infinite; animation-delay: -1.4s; transform-box: fill-box; transform-origin: center; }
+    .card-3 { animation: cardBob 4.2s ease-in-out infinite; animation-delay: -2.8s; transform-box: fill-box; transform-origin: center; }
+    .step-1 { animation: stepGlow 5.4s ease-in-out infinite; }
+    .step-2 { animation: stepGlow 5.4s ease-in-out infinite; animation-delay: 1.8s; }
+    .step-3 { animation: stepGlow 5.4s ease-in-out infinite; animation-delay: 3.6s; }
+    .lens-move { animation: lensMove 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    .radar-ring { animation: radarPulse 2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+    .radar-ring-2 { animation: radarPulse 2s ease-out infinite; animation-delay: -1s; transform-box: fill-box; transform-origin: center; }
+    .spark-pop { animation: sparkPop 2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    .sprinkle { animation: twinkle 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 
-    @keyframes dashMarch {
-      from { stroke-dashoffset: 36; }
-      to { stroke-dashoffset: 0; }
-    }
-    @keyframes stepGlow {
-      0%, 30%, 100% { stroke-opacity: 0.35; }
-      15% { stroke-opacity: 1; }
-    }
-    @keyframes lensMove {
-      0%, 100% { transform: translate(-4px, -2px) rotate(-6deg); }
-      50% { transform: translate(5px, 3px) rotate(6deg); }
-    }
-    @keyframes radarPulse {
-      0% { transform: scale(0.6); opacity: 0.9; }
-      100% { transform: scale(1.7); opacity: 0; }
-    }
-    @keyframes sparkPop {
-      0%, 100% { transform: scale(0.92); }
-      50% { transform: scale(1.12); }
-    }
+    @keyframes dashMarch { from { stroke-dashoffset: 36; } to { stroke-dashoffset: 0; } }
+    @keyframes cardBob { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-4px); } }
+    @keyframes stepGlow { 0%, 30%, 100% { stroke-opacity: 0.35; } 15% { stroke-opacity: 1; } }
+    @keyframes lensMove { 0%, 100% { transform: translate(-5px, -2px) rotate(-8deg); } 50% { transform: translate(6px, 3px) rotate(8deg); } }
+    @keyframes radarPulse { 0% { transform: scale(0.55); opacity: 0.9; } 100% { transform: scale(1.9); opacity: 0; } }
+    @keyframes sparkPop { 0%, 100% { transform: scale(0.92) rotate(-3deg); } 50% { transform: scale(1.12) rotate(4deg); } }
+    @keyframes twinkle { 0%, 100% { transform: scale(0.75); opacity: 0.45; } 50% { transform: scale(1.25); opacity: 1; } }
     @media (prefers-reduced-motion: reduce) {
-      .dash-flow, .step-1, .step-2, .step-3, .lens-move, .radar-ring, .spark-pop {
+      .dash-flow, .card-1, .card-2, .card-3, .step-1, .step-2, .step-3, .lens-move, .radar-ring, .radar-ring-2, .spark-pop, .sprinkle {
         animation: none !important;
       }
     }
   </style>
 
-  <rect x="0" y="0" width="1200" height="290" rx="24" fill="url(#walkBg)"/>
+  <rect x="0" y="0" width="1200" height="296" rx="24" fill="url(#walkBg)"/>
+  <circle cx="120" cy="40" r="4.5" fill="#F472B6" class="sprinkle"/>
+  <circle cx="1080" cy="44" r="5" fill="#FBBF24" class="sprinkle"/>
   <text x="600" y="42" text-anchor="middle" font-family="ui-rounded, 'Segoe UI', system-ui, sans-serif" font-size="22" font-weight="800" fill="#1F2937">How SweetSpot Works in 3 Quick Bites</text>
 
-  <line x1="364" y1="168" x2="438" y2="168" stroke="#EC4899" stroke-width="4" stroke-linecap="round" class="dash-flow"/>
-  <polygon points="434,160 448,168 434,176" fill="#EC4899"/>
-  <line x1="762" y1="168" x2="836" y2="168" stroke="#7C3AED" stroke-width="4" stroke-linecap="round" class="dash-flow"/>
-  <polygon points="832,160 846,168 832,176" fill="#7C3AED"/>
+  <line x1="364" y1="170" x2="438" y2="170" stroke="#EC4899" stroke-width="4.5" stroke-linecap="round" class="dash-flow"/>
+  <polygon points="434,162 448,170 434,178" fill="#EC4899"/>
+  <line x1="762" y1="170" x2="836" y2="170" stroke="#7C3AED" stroke-width="4.5" stroke-linecap="round" class="dash-flow"/>
+  <polygon points="832,162 846,170 832,178" fill="#7C3AED"/>
 
-  <g transform="translate(52, 74)" filter="url(#cardShadow)">
-    <rect width="308" height="184" rx="20" fill="#FFFFFF" stroke="#F472B6" stroke-width="3" class="step-1"/>
+  <g class="card-1" transform="translate(52, 76)" filter="url(#cardShadow)">
+    <rect width="308" height="186" rx="20" fill="#FFFFFF" stroke="#F472B6" stroke-width="3" class="step-1"/>
     <circle cx="34" cy="34" r="16" fill="#FCE7F3"/>
     <text x="34" y="39" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="14" font-weight="800" fill="#BE185D">1</text>
     <g transform="translate(154, 72)">
-      <rect x="-42" y="-22" width="44" height="44" rx="8" fill="#FDF2F8" stroke="#FBCFE8" stroke-width="2"/>
-      <rect x="-34" y="-12" width="4" height="24" fill="#374151"/>
-      <rect x="-26" y="-12" width="2" height="24" fill="#374151"/>
-      <rect x="-20" y="-12" width="6" height="24" fill="#374151"/>
-      <rect x="-10" y="-12" width="3" height="24" fill="#374151"/>
+      <rect x="-46" y="-14" width="60" height="28" rx="14" fill="#FDF2F8" stroke="#FBCFE8" stroke-width="2"/>
+      <line x1="-32" y1="0" x2="0" y2="0" stroke="#F472B6" stroke-width="4" stroke-linecap="round"/>
       <g class="lens-move">
-        <circle cx="16" cy="-4" r="17" fill="#FFFFFF" fill-opacity="0.85" stroke="#EC4899" stroke-width="4"/>
-        <line x1="28" y1="8" x2="40" y2="20" stroke="#EC4899" stroke-width="5" stroke-linecap="round"/>
+        <circle cx="18" cy="-4" r="17" fill="#FFFFFF" fill-opacity="0.9" stroke="#EC4899" stroke-width="4"/>
+        <line x1="30" y1="8" x2="42" y2="20" stroke="#EC4899" stroke-width="5" stroke-linecap="round"/>
       </g>
     </g>
-    <text x="154" y="128" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="800" fill="#1F2937">Search or Scan</text>
-    <text x="154" y="151" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">Type any snack craving or scan</text>
-    <text x="154" y="168" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">a barcode right from the aisle.</text>
+    <text x="154" y="128" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="800" fill="#1F2937">Search a Treat + ZIP</text>
+    <text x="154" y="151" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">Type any snack craving and your</text>
+    <text x="154" y="168" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">ZIP code or town to start searching.</text>
   </g>
 
-  <g transform="translate(446, 74)" filter="url(#cardShadow)">
-    <rect width="308" height="184" rx="20" fill="#FFFFFF" stroke="#8B5CF6" stroke-width="3" class="step-2"/>
+  <g class="card-2" transform="translate(446, 76)" filter="url(#cardShadow)">
+    <rect width="308" height="186" rx="20" fill="#FFFFFF" stroke="#8B5CF6" stroke-width="3" class="step-2"/>
     <circle cx="34" cy="34" r="16" fill="#EDE9FE"/>
     <text x="34" y="39" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="14" font-weight="800" fill="#6D28D9">2</text>
     <g transform="translate(154, 72)">
-      <circle cx="0" cy="4" r="16" fill="none" stroke="#8B5CF6" stroke-width="3" class="radar-ring"/>
+      <circle cx="0" cy="4" r="15" fill="none" stroke="#8B5CF6" stroke-width="3" class="radar-ring"/>
+      <circle cx="0" cy="4" r="15" fill="none" stroke="#EC4899" stroke-width="2.5" class="radar-ring-2"/>
       <path d="M0,-24 C-14,-24 -24,-13 -24,0 C-24,15 0,32 0,32 C0,32 24,15 24,0 C24,-13 14,-24 0,-24 Z" fill="#7C3AED"/>
       <circle cx="0" cy="-1" r="8" fill="#FFFFFF"/>
       <circle cx="0" cy="-1" r="4" fill="#EC4899"/>
     </g>
-    <text x="154" y="128" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="800" fill="#1F2937">Compare Nearby</text>
-    <text x="154" y="151" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">See live prices across local</text>
-    <text x="154" y="168" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">supermarkets &amp; delivery apps.</text>
+    <text x="154" y="128" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="800" fill="#1F2937">Compare Store Ranges</text>
+    <text x="154" y="151" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">See grouped $min–$max prices &amp;</text>
+    <text x="154" y="168" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">per-oz unit rates across chains.</text>
   </g>
 
-  <g transform="translate(840, 74)" filter="url(#cardShadow)">
-    <rect width="308" height="184" rx="20" fill="#FFFFFF" stroke="#F59E0B" stroke-width="3" class="step-3"/>
+  <g class="card-3" transform="translate(840, 76)" filter="url(#cardShadow)">
+    <rect width="308" height="186" rx="20" fill="#FFFFFF" stroke="#F59E0B" stroke-width="3" class="step-3"/>
     <circle cx="34" cy="34" r="16" fill="#FEF3C7"/>
     <text x="34" y="39" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="14" font-weight="800" fill="#B45309">3</text>
     <g transform="translate(154, 72)" class="spark-pop">
-      <path d="M-24,-16 L6,-16 L28,6 L4,30 L-18,8 Z" fill="#F59E0B"/>
-      <circle cx="-11" cy="-3" r="4.5" fill="#FFFFFF"/>
-      <path d="M22,-22 L24.5,-15 L31.5,-12.5 L24.5,-10 L22,-3 L19.5,-10 L12.5,-12.5 L19.5,-15 Z" fill="#EC4899"/>
+      <rect x="-32" y="-18" width="64" height="36" rx="8" fill="#FEF3C7" stroke="#F59E0B" stroke-width="2.5"/>
+      <rect x="-24" y="-10" width="4" height="20" fill="#374151"/>
+      <rect x="-17" y="-10" width="2" height="20" fill="#374151"/>
+      <rect x="-11" y="-10" width="5" height="20" fill="#374151"/>
+      <rect x="-2" y="-10" width="3" height="20" fill="#374151"/>
+      <rect x="4" y="-10" width="6" height="20" fill="#374151"/>
+      <rect x="13" y="-10" width="2" height="20" fill="#374151"/>
+      <rect x="19" y="-10" width="4" height="20" fill="#374151"/>
+      <path d="M26,-24 L28.5,-17 L35.5,-14.5 L28.5,-12 L26,-5 L23.5,-12 L16.5,-14.5 L23.5,-17 Z" fill="#EC4899"/>
     </g>
-    <text x="154" y="128" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="800" fill="#1F2937">Save &amp; Check Facts</text>
-    <text x="154" y="151" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">Snag the lowest price and peek</text>
-    <text x="154" y="168" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">at nutrition details in one tap.</text>
+    <text x="154" y="128" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="800" fill="#1F2937">Nutrition &amp; SVG Barcode</text>
+    <text x="154" y="151" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">Inspect Open Food Facts details</text>
+    <text x="154" y="168" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">&amp; scannable JsBarcode SVG output.</text>
   </g>
 </svg>
