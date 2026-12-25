@@ -342,11 +342,29 @@ html[data-color-scheme=dark] .ss-install-bar { background: rgba(34,22,38,.92); b
   color: #fff; font-size: 12px; cursor: pointer;
 }
 
-/* Subtle Results Filter popover */
+/* Subtle Sort & Filter button beside YOUR FINDS / Shops & prices */
+#nearby-list,
+#ss-online-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.ss-filter-hidden {
+  display: none !important;
+}
+
+.nearby-results .results-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
 .ss-filter-wrap {
   position: relative;
   display: inline-flex;
   align-items: center;
+  margin-left: auto;
 }
 
 .ss-filter-wrap[hidden] {
@@ -356,13 +374,35 @@ html[data-color-scheme=dark] .ss-install-bar { background: rgba(34,22,38,.92); b
 .ss-filter-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  position: relative;
+  gap: 0.32rem;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink, #53314f);
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--line, #ead9e8);
+  border-radius: 999px;
+  padding: 0.32rem 0.7rem;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
 }
 
+.ss-filter-btn:hover,
 .ss-filter-btn.is-filtered {
   border-color: #ad5b91;
-  color: #8f3f74;
+  color: #8d4778;
+}
+
+html[data-color-scheme=dark] .ss-filter-btn {
+  background: rgba(46, 35, 53, 0.88);
+  color: var(--ink, #f6e5f2);
+  border-color: var(--line, #614a60);
+}
+
+html[data-color-scheme=dark] .ss-filter-btn:hover,
+html[data-color-scheme=dark] .ss-filter-btn.is-filtered {
+  border-color: #d685ba;
+  color: #f6e5f2;
 }
 
 .ss-filter-dot {
@@ -373,25 +413,24 @@ html[data-color-scheme=dark] .ss-install-bar { background: rgba(34,22,38,.92); b
   display: inline-block;
 }
 
-.ss-filter-dot[hidden] {
-  display: none !important;
+html[data-color-scheme=dark] .ss-filter-dot {
+  background: #f472b6;
 }
 
 .ss-filter-popover {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  z-index: 950;
-  width: 260px;
-  max-width: calc(100vw - 2rem);
-  padding: 0.85rem;
-  border-radius: 14px;
+  z-index: 60;
+  width: min(272px, 84vw);
+  padding: 0.82rem;
+  border-radius: 16px;
   border: 1px solid var(--line, #ead9e8);
-  background: var(--surface, #ffffff);
-  box-shadow: 0 12px 32px rgba(45, 22, 42, 0.14);
+  background: #fff;
+  box-shadow: 0 14px 34px rgba(45, 24, 48, 0.16);
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.48rem;
   text-align: left;
 }
 
@@ -399,67 +438,84 @@ html[data-color-scheme=dark] .ss-install-bar { background: rgba(34,22,38,.92); b
   display: none !important;
 }
 
+html[data-color-scheme=dark] .ss-filter-popover {
+  background: #2e2335;
+  border-color: var(--line, #614a60);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
 .ss-pop-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
 }
 
 .ss-pop-title {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--ink, #2d162a);
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--ink, #53314f);
 }
 
 .ss-filter-reset {
-  border: none;
-  background: transparent;
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
   color: #ad5b91;
-  font-size: 0.78rem;
-  font-weight: 600;
-  cursor: pointer;
+  background: transparent;
+  border: 0;
   padding: 0;
-}
-
-.ss-filter-reset[hidden] {
-  display: none !important;
+  cursor: pointer;
 }
 
 .ss-pop-label {
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-size: 0.7rem;
+  font-weight: 700;
   text-transform: uppercase;
+  letter-spacing: 0.04em;
   color: var(--muted, #78637a);
+  margin-top: 0.12rem;
 }
 
 .ss-sort-select {
   width: 100%;
-  padding: 0.45rem 0.6rem;
-  border-radius: 10px;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink, #53314f);
+  background: #fff;
   border: 1px solid var(--line, #ead9e8);
-  background: var(--surface, #ffffff);
-  color: var(--ink, #2d162a);
-  font-size: 0.85rem;
+  border-radius: 10px;
+  padding: 0.4rem 0.58rem;
+  cursor: pointer;
+}
+
+html[data-color-scheme=dark] .ss-sort-select {
+  background: #241b2a;
+  color: var(--ink, #f6e5f2);
+  border-color: var(--line, #614a60);
 }
 
 .ss-chip-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  gap: 0.34rem;
 }
 
 .ss-chip {
-  padding: 0.28rem 0.65rem;
-  border-radius: 999px;
-  border: 1px solid var(--line, #ead9e8);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink, #53314f);
   background: transparent;
-  color: var(--ink, #2d162a);
-  font-size: 0.78rem;
-  font-weight: 500;
+  border: 1px solid var(--line, #ead9e8);
+  border-radius: 999px;
+  padding: 0.26rem 0.62rem;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.ss-chip:hover {
+  border-color: #b35d8c;
 }
 
 .ss-chip.is-active {
@@ -468,33 +524,12 @@ html[data-color-scheme=dark] .ss-install-bar { background: rgba(34,22,38,.92); b
   color: #fff;
 }
 
-html[data-color-scheme="dark"] .ss-filter-btn.is-filtered {
-  border-color: #c56ca6;
-  color: #e4a9cf;
-}
-
-html[data-color-scheme="dark"] .ss-filter-dot {
-  background: #c56ca6;
-}
-
-html[data-color-scheme="dark"] .ss-filter-popover {
-  background: var(--surface, #241926);
-  border-color: var(--line, #614a60);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-}
-
-html[data-color-scheme="dark"] .ss-sort-select {
-  background: var(--surface, #241926);
-  border-color: var(--line, #614a60);
-  color: var(--ink, #f6e5f2);
-}
-
-html[data-color-scheme="dark"] .ss-chip {
+html[data-color-scheme=dark] .ss-chip {
   color: var(--ink, #f6e5f2);
   border-color: var(--line, #614a60);
 }
 
-html[data-color-scheme="dark"] .ss-chip.is-active {
+html[data-color-scheme=dark] .ss-chip.is-active {
   background: #c56ca6;
   border-color: #c56ca6;
   color: #1f1423;
@@ -508,12 +543,4 @@ html[data-color-scheme="dark"] .ss-chip.is-active {
   color: var(--muted, #78637a);
   font-size: 0.9rem;
   text-align: center;
-}
-
-@media (max-width: 640px) {
-  .ss-filter-popover {
-    right: auto;
-    left: 0;
-    width: min(260px, calc(100vw - 2rem));
-  }
 }
