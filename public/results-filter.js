@@ -10,11 +10,7 @@
 
   let currentSort = 'default';
   let currentFilter = 'all';
-  let origCounter = 0;
-  let wasModified = false;
   let observer = null;
-  let observedList = null;
-  let isApplying = false;
   let timer = null;
 
   function parsePriceRange(card) {
@@ -62,13 +58,6 @@
     return 1;
   }
 
-  function ensureOrigIndex(card) {
-    if (!card.dataset.ssOrigIdx) {
-      card.dataset.ssOrigIdx = String(origCounter++);
-    }
-    return parseInt(card.dataset.ssOrigIdx, 10);
-  }
-
   function valueScore(price, dist, dir) {
     if (price == null && dist == null) return dir === 'asc' ? Infinity : -Infinity;
     const p = price != null ? price : (dir === 'asc' ? 999 : 0);
@@ -90,37 +79,37 @@
       case 'price-asc': {
         const av = a.hasPrice ? a.minPrice : Infinity;
         const bv = b.hasPrice ? b.minPrice : Infinity;
-        return av !== bv ? av - bv : a.origIdx - b.origIdx;
+        return av !== bv ? av - bv : a.idx - b.idx;
       }
       case 'price-desc': {
         const av = a.hasPrice ? a.maxPrice : -Infinity;
         const bv = b.hasPrice ? b.maxPrice : -Infinity;
-        return av !== bv ? bv - av : a.origIdx - b.origIdx;
+        return av !== bv ? bv - av : a.idx - b.idx;
       }
       case 'dist-asc': {
         const av = a.distance != null ? a.distance : Infinity;
         const bv = b.distance != null ? b.distance : Infinity;
-        return av !== bv ? av - bv : a.origIdx - b.origIdx;
+        return av !== bv ? av - bv : a.idx - b.idx;
       }
       case 'dist-desc': {
         const av = a.distance != null ? a.distance : -Infinity;
         const bv = b.distance != null ? b.distance : -Infinity;
-        return av !== bv ? bv - av : a.origIdx - b.origIdx;
+        return av !== bv ? bv - av : a.idx - b.idx;
       }
       case 'value-best': {
         const av = valueScore(a.hasPrice ? a.minPrice : null, a.distance, 'asc');
         const bv = valueScore(b.hasPrice ? b.minPrice : null, b.distance, 'asc');
-        return av !== bv ? av - bv : a.origIdx - b.origIdx;
+        return av !== bv ? av - bv : a.idx - b.idx;
       }
       case 'value-high': {
         const av = valueScore(a.hasPrice ? a.maxPrice : null, a.distance, 'desc');
         const bv = valueScore(b.hasPrice ? b.maxPrice : null, b.distance, 'desc');
-        return av !== bv ? bv - av : a.origIdx - b.origIdx;
+        return av !== bv ? bv - av : a.idx - b.idx;
       }
       case 'options-desc':
-        return b.options !== a.options ? b.options - a.options : a.origIdx - b.origIdx;
+        return b.options !== a.options ? b.options - a.options : a.idx - b.idx;
       default:
-        return a.origIdx - b.origIdx;
+        return a.idx - b.idx;
     }
   }
 
@@ -129,6 +118,17 @@
     const btn = document.getElementById(BTN_ID);
     if (pop) pop.hidden = true;
     if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function setOrder(el, val) {
+    const next = val == null ? '' : String(val);
+    if (el.style.order !== next) el.style.order = next;
+  }
+
+  function setHiddenClass(el, hide) {
+    const has = el.classList.contains('ss-filter-hidden');
+    if (hide && !has) el.classList.add('ss-filter-hidden');
+    else if (!hide && has) el.classList.remove('ss-filter-hidden');
   }
 
   function updateVisibilityAndOptions() {
@@ -170,242 +170,216 @@
     return { list, onlineList, inStoreCards, onlineCards, totalCards };
   }
 
-  function observeList(list) {
-    if (!observer || !list) return;
-    observedList = list;
-    observer.observe(list, { childList: true, subtree: true });
-  }
-
   function applySortAndFilter() {
-    if (isApplying) return;
     const { list, onlineList, inStoreCards, onlineCards, totalCards } = updateVisibilityAndOptions();
+    if (!list) return;
 
-    const isDefaultState = currentSort === 'default' && currentFilter === 'all';
-    // Never touch the DOM while streaming results if no sort/filter is active
-    if (totalCards === 0 || (isDefaultState && !wasModified)) {
+    const onlineSection = document.getElementById('ss-online-section');
+    const isDefault = currentSort === 'default' && currentFilter === 'all';
+
+    // Pure CSS order + class toggle — zero DOM node moves, zero MutationObserver loops!
+    if (totalCards === 0 || isDefault) {
+      inStoreCards.forEach((c) => {
+        setOrder(c, null);
+        setHiddenClass(c, false);
+      });
+      onlineCards.forEach((c) => {
+        setOrder(c, null);
+        setHiddenClass(c, false);
+      });
+      if (onlineSection) {
+        setOrder(onlineSection, null);
+        setHiddenClass(onlineSection, false);
+      }
+      const emptyEl = document.getElementById(EMPTY_ID);
+      if (emptyEl) setHiddenClass(emptyEl, true);
       return;
     }
 
-    if (!list) return;
-    const onlineSection = document.getElementById('ss-online-section');
+    const storeMeta = inStoreCards.map((card, idx) => {
+      const p = parsePriceRange(card);
+      return {
+        card,
+        idx,
+        isOnline: false,
+        hasPrice: p.hasPrice,
+        minPrice: p.min,
+        maxPrice: p.max,
+        distance: parseDistance(card, false),
+        options: parseOptionCount(card),
+      };
+    });
 
-    isApplying = true;
-    if (observer) observer.disconnect();
-    try {
-      const storeMeta = inStoreCards.map((card) => {
-        const p = parsePriceRange(card);
-        return {
-          card,
-          isOnline: false,
-          hasPrice: p.hasPrice,
-          minPrice: p.min,
-          maxPrice: p.max,
-          distance: parseDistance(card, false),
-          options: parseOptionCount(card),
-          origIdx: ensureOrigIndex(card),
-        };
-      });
+    const onlineMeta = onlineCards.map((card, idx) => {
+      const p = parsePriceRange(card);
+      return {
+        card,
+        idx,
+        isOnline: true,
+        hasPrice: p.hasPrice,
+        minPrice: p.min,
+        maxPrice: p.max,
+        distance: null,
+        options: parseOptionCount(card),
+      };
+    });
 
-      const onlineMeta = onlineCards.map((card) => {
-        const p = parsePriceRange(card);
-        return {
-          card,
-          isOnline: true,
-          hasPrice: p.hasPrice,
-          minPrice: p.min,
-          maxPrice: p.max,
-          distance: null,
-          options: parseOptionCount(card),
-          origIdx: ensureOrigIndex(card),
-        };
-      });
+    let visibleCount = 0;
+    storeMeta.forEach((m) => {
+      const show = matchesFilter(m);
+      setHiddenClass(m.card, !show);
+      if (show) visibleCount++;
+    });
+    onlineMeta.forEach((m) => {
+      const show = matchesFilter(m);
+      setHiddenClass(m.card, !show);
+      if (show) visibleCount++;
+    });
 
-      if (isDefaultState) {
-        storeMeta.forEach((m) => { m.card.hidden = false; });
-        onlineMeta.forEach((m) => { m.card.hidden = false; });
-        storeMeta.sort((a, b) => a.origIdx - b.origIdx);
-        onlineMeta.sort((a, b) => a.origIdx - b.origIdx);
-        storeMeta.forEach((m) => list.appendChild(m.card));
-        if (onlineSection) {
-          const firstUnpriced = storeMeta.find((m) => !m.hasPrice);
-          if (firstUnpriced && firstUnpriced.card.parentNode === list) {
-            list.insertBefore(onlineSection, firstUnpriced.card);
-          } else {
-            list.appendChild(onlineSection);
-          }
-          onlineSection.hidden = false;
-        }
-        if (onlineList) onlineMeta.forEach((m) => onlineList.appendChild(m.card));
-        const emptyEl = document.getElementById(EMPTY_ID);
-        if (emptyEl && emptyEl.parentNode) emptyEl.remove();
-        wasModified = false;
-        updateVisibilityAndOptions();
-        return;
+    if (currentSort !== 'default') {
+      const sortedStore = storeMeta.slice().sort(compareMeta);
+      sortedStore.forEach((m, rank) => setOrder(m.card, rank));
+      const sortedOnline = onlineMeta.slice().sort(compareMeta);
+      sortedOnline.forEach((m, rank) => setOrder(m.card, rank));
+      if (onlineSection) setOrder(onlineSection, sortedStore.length + 10);
+    } else {
+      storeMeta.forEach((m) => setOrder(m.card, null));
+      onlineMeta.forEach((m) => setOrder(m.card, null));
+      if (onlineSection) setOrder(onlineSection, null);
+    }
+
+    if (onlineSection) {
+      const anyOnlineVisible = onlineMeta.some((m) => !m.card.classList.contains('ss-filter-hidden'));
+      setHiddenClass(onlineSection, !anyOnlineVisible);
+    }
+
+    let emptyEl = document.getElementById(EMPTY_ID);
+    if (visibleCount === 0) {
+      if (!emptyEl && list.parentNode) {
+        emptyEl = document.createElement('p');
+        emptyEl.id = EMPTY_ID;
+        emptyEl.className = 'ss-filter-empty';
+        emptyEl.textContent = 'No results match this filter. Try switching back to "All".';
+        list.parentNode.insertBefore(emptyEl, list.nextSibling);
       }
-
-      let visibleCount = 0;
-      storeMeta.forEach((m) => {
-        const show = matchesFilter(m);
-        if (m.card.hidden !== !show) m.card.hidden = !show;
-        if (show) visibleCount++;
-      });
-      onlineMeta.forEach((m) => {
-        const show = matchesFilter(m);
-        if (m.card.hidden !== !show) m.card.hidden = !show;
-        if (show) visibleCount++;
-      });
-
-      if (currentSort !== 'default') {
-        storeMeta.sort(compareMeta);
-        onlineMeta.sort(compareMeta);
-        storeMeta.forEach((m) => list.appendChild(m.card));
-        if (onlineSection) list.appendChild(onlineSection);
-        if (onlineList) onlineMeta.forEach((m) => onlineList.appendChild(m.card));
-      }
-
-      if (onlineSection) {
-        const anyOnlineVisible = onlineMeta.some((m) => !m.card.hidden);
-        if (onlineSection.hidden !== !anyOnlineVisible) {
-          onlineSection.hidden = !anyOnlineVisible;
-        }
-      }
-
-      let emptyEl = document.getElementById(EMPTY_ID);
-      if (visibleCount === 0) {
-        if (!emptyEl) {
-          emptyEl = document.createElement('p');
-          emptyEl.id = EMPTY_ID;
-          emptyEl.className = 'ss-filter-empty';
-          emptyEl.textContent = 'No results match this filter. Try switching back to "All".';
-        }
-        if (emptyEl.parentNode !== list) list.appendChild(emptyEl);
-      } else if (emptyEl && emptyEl.parentNode) {
-        emptyEl.remove();
-      }
-
-      wasModified = true;
-      updateVisibilityAndOptions();
-    } finally {
-      isApplying = false;
-      observeList(observedList || list);
+      if (emptyEl) setHiddenClass(emptyEl, false);
+    } else if (emptyEl) {
+      setHiddenClass(emptyEl, true);
     }
   }
 
   function scheduleApply() {
     if (timer) clearTimeout(timer);
-    timer = setTimeout(applySortAndFilter, 350);
+    timer = setTimeout(applySortAndFilter, 250);
   }
 
   function mountControl() {
-    let wrap = document.getElementById(WRAP_ID);
-    const quickRow = document.querySelector('.discovery-quick');
-    const searchForm = document.getElementById('search-form');
-    const targetParent = quickRow || (searchForm ? searchForm.parentNode : null);
-    if (!targetParent) return;
+    if (document.getElementById(WRAP_ID)) return;
+    const heading = document.querySelector('.nearby-results .results-heading');
+    if (!heading) return;
 
-    if (!wrap) {
-      wrap = document.createElement('div');
-      wrap.id = WRAP_ID;
-      wrap.className = 'ss-filter-wrap';
-      wrap.hidden = true;
-      wrap.innerHTML = `
-        <button type="button" id="${BTN_ID}" class="discovery-quick-button ss-filter-btn" aria-haspopup="true" aria-expanded="false" aria-controls="${POPOVER_ID}" title="Sort &amp; filter results">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="4" y1="6" x2="20" y2="6"></line>
-            <line x1="7" y1="12" x2="17" y2="12"></line>
-            <line x1="10" y1="18" x2="14" y2="18"></line>
-          </svg>
-          <span>Filter</span>
-          <span class="ss-filter-dot" hidden aria-hidden="true"></span>
-        </button>
-        <div id="${POPOVER_ID}" class="ss-filter-popover" role="dialog" aria-label="Sort and filter results" hidden>
-          <div class="ss-pop-header">
-            <span class="ss-pop-title">Sort &amp; filter</span>
-            <button type="button" id="ss-filter-reset" class="ss-filter-reset" hidden>Reset</button>
-          </div>
-          <label for="ss-sort-select" class="ss-pop-label">Sort by</label>
-          <select id="ss-sort-select" class="ss-sort-select">
-            <option value="default">Best match</option>
-            <option value="price-asc">Price: Lowest to highest</option>
-            <option value="price-desc">Price: Highest to lowest</option>
-            <option value="dist-asc" hidden disabled>Distance: Closest first</option>
-            <option value="dist-desc" hidden disabled>Distance: Furthest first</option>
-            <option value="value-best" hidden disabled>Value: Cheapest nearby</option>
-            <option value="value-high" hidden disabled>Value: Priciest nearby</option>
-            <option value="options-desc">Most options</option>
-          </select>
-          <span class="ss-pop-label">Quick filter</span>
-          <div class="ss-chip-row" role="group" aria-label="Quick filters">
-            <button type="button" class="ss-chip is-active" data-filter="all">All</button>
-            <button type="button" class="ss-chip" data-filter="priced">Priced</button>
-            <button type="button" class="ss-chip" data-filter="in-store">In-store</button>
-            <button type="button" class="ss-chip" data-filter="online">Online</button>
-            <button type="button" class="ss-chip" data-filter="under-5">Under $5</button>
-          </div>
+    // Place Filter icon + small text cleanly on the right side of the heading row
+    const oldIcon = heading.querySelector('.results-icon');
+    const wrap = document.createElement('div');
+    wrap.id = WRAP_ID;
+    wrap.className = 'ss-filter-wrap';
+    wrap.hidden = true;
+    wrap.innerHTML = `
+      <button type="button" id="${BTN_ID}" class="ss-filter-btn" aria-haspopup="true" aria-expanded="false" aria-controls="${POPOVER_ID}" title="Sort &amp; filter results">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" y1="6" x2="20" y2="6"></line>
+          <line x1="7" y1="12" x2="17" y2="12"></line>
+          <line x1="10" y1="18" x2="14" y2="18"></line>
+        </svg>
+        <span>Filter</span>
+        <span class="ss-filter-dot" hidden aria-hidden="true"></span>
+      </button>
+      <div id="${POPOVER_ID}" class="ss-filter-popover" role="dialog" aria-label="Sort and filter results" hidden>
+        <div class="ss-pop-header">
+          <span class="ss-pop-title">Sort &amp; filter</span>
+          <button type="button" id="ss-filter-reset" class="ss-filter-reset" hidden>Reset</button>
         </div>
-      `;
+        <label for="ss-sort-select" class="ss-pop-label">Sort by</label>
+        <select id="ss-sort-select" class="ss-sort-select">
+          <option value="default">Best match</option>
+          <option value="price-asc">Price: Lowest to highest</option>
+          <option value="price-desc">Price: Highest to lowest</option>
+          <option value="dist-asc" hidden disabled>Distance: Closest first</option>
+          <option value="dist-desc" hidden disabled>Distance: Furthest first</option>
+          <option value="value-best" hidden disabled>Value: Cheapest nearby</option>
+          <option value="value-high" hidden disabled>Value: Priciest nearby</option>
+          <option value="options-desc">Most options</option>
+        </select>
+        <span class="ss-pop-label">Quick filter</span>
+        <div class="ss-chip-row" role="group" aria-label="Quick filters">
+          <button type="button" class="ss-chip is-active" data-filter="all">All</button>
+          <button type="button" class="ss-chip" data-filter="priced">Priced</button>
+          <button type="button" class="ss-chip" data-filter="in-store">In-store</button>
+          <button type="button" class="ss-chip" data-filter="online">Online</button>
+          <button type="button" class="ss-chip" data-filter="under-5">Under $5</button>
+        </div>
+      </div>
+    `;
 
-      const btn = wrap.querySelector('#' + BTN_ID);
-      const pop = wrap.querySelector('#' + POPOVER_ID);
-      const select = wrap.querySelector('#ss-sort-select');
-      const resetBtn = wrap.querySelector('#ss-filter-reset');
-
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const open = pop.hidden;
-        pop.hidden = !open;
-        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      });
-
-      select.addEventListener('change', () => {
-        currentSort = select.value;
-        applySortAndFilter();
-      });
-
-      wrap.querySelectorAll('.ss-chip').forEach((chip) => {
-        chip.addEventListener('click', () => {
-          currentFilter = chip.dataset.filter || 'all';
-          wrap.querySelectorAll('.ss-chip').forEach((b) => b.classList.toggle('is-active', b === chip));
-          applySortAndFilter();
-        });
-      });
-
-      resetBtn.addEventListener('click', () => {
-        currentSort = 'default';
-        currentFilter = 'all';
-        select.value = 'default';
-        wrap.querySelectorAll('.ss-chip').forEach((b) => b.classList.toggle('is-active', b.dataset.filter === 'all'));
-        applySortAndFilter();
-      });
-
-      document.addEventListener('click', (e) => {
-        if (!wrap.contains(e.target)) closePopover();
-      });
-
-      document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') closePopover();
-      });
+    if (oldIcon) {
+      heading.insertBefore(wrap, oldIcon);
+    } else {
+      heading.appendChild(wrap);
     }
 
-    if (quickRow && wrap.parentNode !== quickRow) {
-      quickRow.appendChild(wrap);
-    } else if (!quickRow && searchForm && wrap.parentNode !== searchForm.parentNode) {
-      searchForm.parentNode.insertBefore(wrap, searchForm.nextSibling);
-    }
+    const btn = wrap.querySelector('#' + BTN_ID);
+    const pop = wrap.querySelector('#' + POPOVER_ID);
+    const select = wrap.querySelector('#ss-sort-select');
+    const resetBtn = wrap.querySelector('#ss-filter-reset');
+
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const open = pop.hidden;
+      pop.hidden = !open;
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+
+    select.addEventListener('change', () => {
+      currentSort = select.value;
+      applySortAndFilter();
+      closePopover();
+    });
+
+    wrap.querySelectorAll('.ss-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        currentFilter = chip.dataset.filter || 'all';
+        wrap.querySelectorAll('.ss-chip').forEach((b) => b.classList.toggle('is-active', b === chip));
+        applySortAndFilter();
+        closePopover();
+      });
+    });
+
+    resetBtn.addEventListener('click', () => {
+      currentSort = 'default';
+      currentFilter = 'all';
+      select.value = 'default';
+      wrap.querySelectorAll('.ss-chip').forEach((b) => b.classList.toggle('is-active', b.dataset.filter === 'all'));
+      applySortAndFilter();
+      closePopover();
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!wrap.contains(e.target)) closePopover();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closePopover();
+    });
   }
 
   function init() {
     mountControl();
-    if (!document.querySelector('.discovery-quick')) {
-      setTimeout(mountControl, 450);
-    }
-
     const list = document.getElementById('nearby-list');
     if (list) {
       observer = new MutationObserver(() => {
-        if (!isApplying) scheduleApply();
+        scheduleApply();
       });
-      observeList(list);
+      observer.observe(list, { childList: true, subtree: true });
     }
     updateVisibilityAndOptions();
   }
