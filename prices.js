@@ -323,8 +323,8 @@ function sharedCache(ttlMs, now, valueTtl = () => ttlMs) {
   return get;
 }
 
-function providerError(status, retryHeader, extra) {
-  const rawStatus = Number(status || 0); const isMonthlyQuota = [402, 432, 433].includes(rawStatus) || Boolean(extra?.isMonthlyQuota); const code = rawStatus === 429 ? 429 : [401, 402, 403, 432, 433].includes(rawStatus) ? 503 : 502;
+const TEMP_RATE_LIMIT_RE = /rate[\s_-]?limit|too many requests|per\s+(?:second|minute|hour)|\bqps\b/i; const MONTHLY_QUOTA_RE = /out of credits|no credits|insufficient credits|quota exceeded|quota exhausted|searches are exhausted|monthly quota|monthly limit|plan limit reached|credits exhausted/i; function providerError(status, retryHeader, extra) {
+  const rawStatus = Number(status || 0); const rawMsg = String(extra?.message || ''); const isMonthlyQuota = [402, 432, 433].includes(rawStatus) || (!TEMP_RATE_LIMIT_RE.test(rawMsg) && MONTHLY_QUOTA_RE.test(rawMsg)); const code = rawStatus === 429 ? 429 : [401, 402, 403, 432, 433].includes(rawStatus) ? 503 : 502;
   const retryAfterSeconds = code === 429 ? (retryHeader == null ? 60 : Number(retryHeader)) : undefined;
   const msg = isMonthlyQuota ? 'Search provider monthly quota exhausted.' : (extra?.message || 'Search provider unavailable.'); return Object.assign(new Error(msg), { status: code, rawStatus, isMonthlyQuota, retryAfterSeconds });
 }
@@ -368,9 +368,9 @@ export function createPriceFinder({
   const tripCooldown = (name, error) => {
     const rawStatus = Number(error?.rawStatus || error?.status || 0); const status = Number(error?.status || 0);
     const msg = String(error?.message || '');
-    const isMonthlyQuota = Boolean(error?.isMonthlyQuota) || [402, 432, 433].includes(rawStatus) || /run out of searches|monthly.*limit|quota exceeded|usage limit|credit[s]?.*exhaust|insufficient credit/i.test(msg); const isRateLimit = status === 429 || rawStatus === 429;
+    const isTempRateLimit = TEMP_RATE_LIMIT_RE.test(msg); const isMonthlyQuota = [402, 432, 433].includes(rawStatus) || (!isTempRateLimit && MONTHLY_QUOTA_RE.test(msg)); const isRateLimit = status === 429 || rawStatus === 429 || isTempRateLimit;
     const retryMs = Number.isFinite(error?.retryAfterSeconds) ? Math.max(0, error.retryAfterSeconds * 1000) : 0;
-    const MONTH_MS = 30 * 24 * 60 * 60 * 1000; const ms = isMonthlyQuota ? MONTH_MS : isRateLimit ? Math.max(15 * 60 * 1000, retryMs) : (status >= 500 || status === 0 ? 5 * 60 * 1000 : 0);
+    const MONTH_MS = 30 * 24 * 60 * 60 * 1000; const shortRateLimitMs = retryMs > 0 ? Math.max(30 * 1000, Math.min(120 * 1000, retryMs)) : 90 * 1000; const ms = isMonthlyQuota ? MONTH_MS : isRateLimit ? shortRateLimitMs : (status >= 500 || status === 0 ? 5 * 60 * 1000 : 0);
     if (!ms) return;
     providerCooldownUntil.set(name, now() + ms);
     console.warn('[cooldown]', { provider: name, days: Math.round((ms / 86400000) * 10) / 10, minutes: Math.round(ms / 60000), rawStatus, status, isMonthlyQuota });
