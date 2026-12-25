@@ -11,7 +11,7 @@ const TTL = 6 * 60 * 60 * 1000;
 const CACHE_VERSION = 'v2';
 const normalize = (value) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 const searchPrices = createPriceFinder();
-const defaultPriceLookup = input => (process.env.SERPAPI_API_KEY || process.env.TAVILY_API_KEY) ? searchPrices(input) : findWithGroq(input);
+const defaultPriceLookup = input => (process.env.TAVILY_API_KEY || process.env.HASDATA_API_KEY || process.env.BRIGHTDATA_API_KEY || process.env.SERPAPI_API_KEY) ? searchPrices(input) : findWithGroq(input);
 const defaultAvailabilityLookup = async ({ item, store }) => (await searchPrices({ item, stores: [{ name: store }], availabilityOnly: true, bypassCache: true }))[0];
 const recommendationOptions = ['Oreo cookies', 'Kinder Bueno', 'Reese’s Peanut Butter Cups', 'Snickers', 'M&M’s', 'Kit Kat', 'Twix', 'Skittles', 'Sour Patch Kids', 'Haribo Goldbears'];
 
@@ -98,11 +98,11 @@ export function createApp({ lookup = async ({ store, item, zip }) => (await defa
         limit: null,
         used: Number(st.usedThisBoot || 0),
         unit: 'credits',
-        status: !configured ? 'unconfigured' : (cooldownMinutes > 0 ? 'cooldown' : 'ok'),
+        status: !configured ? 'unconfigured' : (cooldownMinutes > 0 ? 'cooldown' : (partial.remaining === 0 ? 'exhausted' : 'ok')),
         cooldownMinutes,
         source: configured ? 'session' : 'none'
       };
-      return { ...base, ...partial, cooldownMinutes, status: !configured ? 'unconfigured' : (cooldownMinutes > 0 ? 'cooldown' : (partial.status || 'ok')) };
+      return { ...base, ...partial, cooldownMinutes, status: !configured ? 'unconfigured' : (cooldownMinutes > 0 ? 'cooldown' : (partial.status || (partial.remaining === 0 ? 'exhausted' : 'ok'))) };
     };
 
     const tvKey = (process.env.TAVILY_API_KEY || '').trim();
@@ -357,7 +357,7 @@ export function createApp({ lookup = async ({ store, item, zip }) => (await defa
     if (prior) batchCache.delete(key);
     const current = now(), ip = req.ip || 'unknown';
     for (const [client, value] of batchRequests) if (current >= value.reset) batchRequests.delete(client);
-    const paceForGroq = !process.env.SERPAPI_API_KEY && !process.env.TAVILY_API_KEY;
+    const paceForGroq = !process.env.TAVILY_API_KEY && !process.env.HASDATA_API_KEY && !process.env.BRIGHTDATA_API_KEY && !process.env.SERPAPI_API_KEY;
     if (paceForGroq && (priceRequestActive || current < nextPriceStart)) {
       const retryAfterSeconds = priceRequestActive ? Math.max(20, Math.ceil((nextPriceStart - current) / 1000)) : Math.max(1, Math.ceil((nextPriceStart - current) / 1000));
       return res.status(429).json({ error: 'Price searches are being paced. Please wait.', retryAfterSeconds });
