@@ -341,3 +341,115 @@ html[data-color-scheme=dark] .ss-install-bar { background: rgba(34,22,38,.92); b
   border: 1px solid rgba(255,255,255,.35); background: transparent;
   color: #fff; font-size: 12px; cursor: pointer;
 }
+
+/* Results Sort & Filter bar */
+.ss-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 0.9rem;
+  margin: 0.5rem 0 0.9rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 14px;
+  border: 1px solid var(--line, #ead9e8);
+  background: rgba(255, 255, 255, 0.82);
+}
+
+html[data-color-scheme=dark] .ss-filter-bar {
+  background: rgba(46, 35, 53, 0.88);
+  border-color: var(--line, #614a60);
+}
+
+.ss-sort-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.ss-sort-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted, #78637a);
+}
+
+.ss-sort-select {
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--ink, #53314f);
+  background: #fff;
+  border: 1px solid var(--line, #ead9e8);
+  border-radius: 10px;
+  padding: 0.36rem 0.6rem;
+  cursor: pointer;
+}
+
+html[data-color-scheme=dark] .ss-sort-select {
+  background: #2f2336;
+  color: var(--ink, #f6e5f2);
+  border-color: var(--line, #614a60);
+}
+
+.ss-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.ss-chip {
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink, #53314f);
+  background: transparent;
+  border: 1px solid var(--line, #ead9e8);
+  border-radius: 999px;
+  padding: 0.3rem 0.72rem;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.ss-chip:hover {
+  border-color: #b35d8c;
+}
+
+.ss-chip.is-active {
+  background: #ad5b91;
+  border-color: #ad5b91;
+  color: #fff;
+}
+
+html[data-color-scheme=dark] .ss-chip {
+  color: var(--ink, #f6e5f2);
+  border-color: var(--line, #614a60);
+}
+
+html[data-color-scheme=dark] .ss-chip.is-active {
+  background: #c56ca6;
+  border-color: #c56ca6;
+  color: #1f1423;
+}
+
+.ss-filter-empty {
+  margin: 0.75rem 0;
+  padding: 0.85rem 1rem;
+  border-radius: 12px;
+  border: 1px dashed var(--line, #ead9e8);
+  color: var(--muted, #78637a);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .ss-filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ss-sort-wrap,
+  .ss-sort-select {
+    width: 100%;
+  }
+}
