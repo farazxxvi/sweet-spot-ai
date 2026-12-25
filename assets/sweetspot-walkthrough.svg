@@ -61,9 +61,9 @@
           <line x1="30" y1="8" x2="42" y2="20" stroke="#EC4899" stroke-width="5" stroke-linecap="round"/>
         </g>
       </g>
-      <text x="154" y="128" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="800" fill="#1F2937">Search a Treat + ZIP</text>
-      <text x="154" y="151" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">Type any snack craving and your</text>
-      <text x="154" y="168" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">ZIP code or town to start searching.</text>
+      <text x="154" y="128" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="800" fill="#1F2937">Search Near You</text>
+      <text x="154" y="151" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">Uses your current location to find</text>
+      <text x="154" y="168" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#6B7280">treats nearby (address or ZIP optional).</text>
     </g>
   </g>
 
