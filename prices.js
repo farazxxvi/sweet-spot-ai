@@ -1236,7 +1236,106 @@ export function createPriceFinder({
         addShoppingMatches(shopping, stores.map((_, i) => i));
       } catch (error) { zenserpError = error; tripCooldown('zenserp', error); }
     }
-
+    // 3e) Targeted retailer site: search fallback (Amazon, Walmart, Target, eBay, Uber Eats).
+    const TARGET_RETAILER_DOMAINS = ['amazon.com', 'walmart.com', 'target.com', 'ebay.com', 'ubereats.com'];
+const serpUnavailable = !serp || !serpOK || isCoolingDown('serpapi');
+const domainStoreIndexes = (domain) => {
+  const idxs = [];
+  stores.forEach((shop, index) => {
+    const normName = normalize(shop.name);
+    if (domain === 'amazon.com' && normName.includes('amazon')) idxs.push(index);
+    else if (domain === 'walmart.com' && normName.includes('walmart')) idxs.push(index);
+    else if (domain === 'target.com' && normName.includes('target')) idxs.push(index);
+    else if (domain === 'ebay.com' && normName.includes('ebay')) idxs.push(index);
+    else if (domain === 'ubereats.com' && (normName.includes('uber eats') || normName.includes('ubereats'))) idxs.push(index);
+  });
+  return idxs;
+};
+const missingTargetDomains = TARGET_RETAILER_DOMAINS.filter(domain => {
+  const idxs = domainStoreIndexes(domain);
+  return idxs.length > 0 && idxs.every(i => offersByStore[i].length === 0);
+});
+const domainsToTarget = serpUnavailable ? TARGET_RETAILER_DOMAINS.filter(domain => domainStoreIndexes(domain).length > 0) : missingTargetDomains;
+    if (domainsToTarget.length > 0) {
+  const buildOfferDedupeKey = (o) => `${normalize(o.productName)}|${Number(o.price).toFixed(2)}|${String(o.sourceUrl || '').split('?')[0].replace(/\/$/, '').toLowerCase()}`;
+  const seenTargetedKeys = stores.map((_, index) => new Set(offersByStore[index].map(buildOfferDedupeKey)));
+  const recordProviderError = (name, err) => {
+    if (name === 'tavily') tavilyError = err;
+    else if (name === 'hasdata') hasDataError = err;
+    else if (name === 'brightdata') brightDataError = err;
+    else if (name === 'exa') exaError = err;
+    else if (name === 'zenserp') zenserpError = err;
+  };
+  const recordProviderOK = (name) => {
+    if (name === 'tavily') tavilyOK = true;
+    else if (name === 'hasdata') hasDataOK = true;
+    else if (name === 'brightdata') brightDataOK = true;
+    else if (name === 'exa') exaOK = true;
+    else if (name === 'zenserp') zenserpOK = true;
+  };
+  const runTargetedProvider = async (providerName, key, cacheFn, cacheKey, fn) => {
+    if (!key || isCoolingDown(providerName)) return null;
+    try {
+      const load = async () => { try { return { data: await fn() }; } catch (error) { return { error }; } };
+      const result = await (bypassCache ? load() : cacheFn(cacheKey, load));
+      if (result?.error) {
+        recordProviderError(providerName, result.error);
+        console.warn(`[targeted-${providerName}]`, { status: result.error.status || 0 });
+        tripCooldown(providerName, result.error);
+        return null;
+      }
+      recordProviderOK(providerName);
+      clearCooldown(providerName);
+      return Array.isArray(result?.data) ? result.data : [];
+    } catch (err) {
+      recordProviderError(providerName, err);
+      console.warn(`[targeted-${providerName}]`, { message: String(err?.message || err).slice(0, 120) });
+      tripCooldown(providerName, err);
+      return null;
+    }
+  };
+  const mergeTargetedOffers = (domain, idxs, entries, { useExplicitFirst = true } = {}) => {
+    let added = 0;
+    for (const index of idxs) {
+      const shop = stores[index];
+      for (const entry of entries) {
+        const rawUrl = entry.link || entry.product_link || entry.url;
+        if (!matchingItem(entry.title, item) || isNoiseResultUrl(rawUrl)) continue;
+        const url = directUrl(entry.link, shop) || directUrl(entry.product_link, shop) || directUrl(entry.url, shop)
+          || matchedDomainUrl(entry.link, domain) || matchedDomainUrl(entry.product_link, domain) || matchedDomainUrl(entry.url, domain);
+        const price = useExplicitFirst
+          ? (explicitPrice(entry) || priceFromSnippet(entry, item))
+          : (priceFromSnippet(entry, item) || explicitPrice(entry));
+        if (!price || !url) continue;
+        const offer = listed(shop, entry.title, price, url, 'unknown', entry.thumbnail);
+        const dedupeKey = buildOfferDedupeKey(offer);
+        if (seenTargetedKeys[index].has(dedupeKey)) continue;
+        seenTargetedKeys[index].add(dedupeKey);
+        offersByStore[index].push(offer);
+        added++;
+      }
+    }
+    return added;
+  };
+  await Promise.allSettled(domainsToTarget.map(async (domain) => {
+    const idxs = domainStoreIndexes(domain);
+    const q = `${item} site:${domain}`;
+    const cascade = [
+      { name: 'tavily', key: tavily, cacheFn: getTavily, cacheKey: `${itemKey}|target-tv:${domain}`, useExplicitFirst: false, fn: () => tavilySearch(item, tavily, { includeDomains: [domain], query: q }) },
+      { name: 'hasdata', key: hasData, cacheFn: getHasData, cacheKey: `${itemKey}|target-hd:${domain}`, useExplicitFirst: true, fn: () => hasDataSearch(q, hasData) },
+      { name: 'brightdata', key: brightData, cacheFn: getBrightData, cacheKey: `${itemKey}|target-bd:${domain}|zone:${zone}`, useExplicitFirst: true, fn: () => brightDataSearch(q, brightData, zone, { shoppingTab: false }) },
+      { name: 'exa', key: exa, cacheFn: getExa, cacheKey: `${itemKey}|target-exa:${domain}`, useExplicitFirst: false, fn: () => exaSearch(q, exa, { includeDomains: [domain] }) },
+      { name: 'zenserp', key: zenserp, cacheFn: getZenserp, cacheKey: `${itemKey}|target-zs:${domain}`, useExplicitFirst: true, fn: () => zenserpSearch(q, zenserp, { shoppingTab: false }) }
+    ];
+    for (const step of cascade) {
+      const entries = await runTargetedProvider(step.name, step.key, step.cacheFn, step.cacheKey, step.fn);
+      if (!entries || !entries.length) continue;
+      const added = mergeTargetedOffers(domain, idxs, entries, { useExplicitFirst: step.useExplicitFirst });
+      if (added > 0) break;
+    }
+  }));
+    }
+    
     // 4) Merge per-store adapter results (Open Prices).
     const adapterResults = await Promise.all(adapterPromises);
     adapterResults.forEach((settledPair, index) => {
