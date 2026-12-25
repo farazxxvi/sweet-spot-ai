@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="SweetSpot By Faraz banner">
+<defs>
+<linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+<stop offset="0%" stop-color="#3b1130"/>
+<stop offset="52%" stop-color="#6d1f4e"/>
+<stop offset="100%" stop-color="#a23b6f"/>
+</linearGradient>
+<radialGradient id="pinkGlow" cx="82%" cy="22%" r="48%">
+<stop offset="0%" stop-color="#ff8ec7" stop-opacity="0.34"/>
+<stop offset="60%" stop-color="#ff8ec7" stop-opacity="0.08"/>
+<stop offset="100%" stop-color="#ff8ec7" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="goldGlow" cx="18%" cy="88%" r="42%">
+<stop offset="0%" stop-color="#ffd28a" stop-opacity="0.22"/>
+<stop offset="65%" stop-color="#ffd28a" stop-opacity="0.04"/>
+<stop offset="100%" stop-color="#ffd28a" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<rect width="1200" height="320" rx="24" fill="url(#bg)"/>
+<rect width="1200" height="320" rx="24" fill="url(#pinkGlow)"/>
+<rect width="1200" height="320" rx="24" fill="url(#goldGlow)"/>
+<rect x="64" y="54" width="336" height="30" rx="15" fill="#ffffff" fill-opacity="0.14" stroke="#ffd9ec" stroke-opacity="0.35" stroke-width="1"/>
+<text x="232" y="74" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.2" fill="#ffe8f3">FREE &#183; NO SIGN-UP &#183; WORKS ON ANY PHONE</text>
+<text x="64" y="152" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="60" font-weight="800" letter-spacing="-1.2" fill="#ffffff">SweetSpot By Faraz</text>
+<text x="64" y="196" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="400" fill="#ffd9ec">Find the lowest local &amp; online price for any treat &#8212; plus instant nutrition, barcodes, and allergens.</text>
+<rect x="64" y="232" width="164" height="38" rx="19" fill="#ffd28a" fill-opacity="0.20" stroke="#ffd28a" stroke-opacity="0.55" stroke-width="1.2"/>
+<text x="146" y="256" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" letter-spacing="0.4" fill="#fff4df">sweet-spot-ai</text>
+</svg>
