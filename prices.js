@@ -498,9 +498,9 @@ export function createPriceFinder({
     let data;
     try { data = JSON.parse(text); } catch { throw providerError(502); } let payload = data; if (payload && payload.body) { if (typeof payload.body === 'string') { try { payload = JSON.parse(payload.body); } catch {} } else if (typeof payload.body === 'object') { payload = payload.body; } }
     const rows = [
-      ...(Array.isArray(payload?.shopping) ? payload.shopping : []),
-      ...(Array.isArray(payload?.shopping_results) ? payload.shopping_results : []),
-      ...(Array.isArray(payload?.organic) ? payload.organic : []), ...(Array.isArray(payload?.organic_results) ? payload.organic_results : [])
+      ...(Array.isArray(payload?.shopping) && payload.shopping.length ? payload.shopping : (Array.isArray(data?.shopping) ? data.shopping : [])),
+      ...(Array.isArray(payload?.shopping_results) && payload.shopping_results.length ? payload.shopping_results : (Array.isArray(data?.shopping_results) ? data.shopping_results : [])),
+      ...(Array.isArray(payload?.organic) && payload.organic.length ? payload.organic : (Array.isArray(data?.organic) ? data.organic : [])), ...(Array.isArray(payload?.organic_results) && payload.organic_results.length ? payload.organic_results : (Array.isArray(data?.organic_results) ? data.organic_results : []))
     ];
     return rows.map(r => ({
       title: r.title,
@@ -652,7 +652,7 @@ export function createPriceFinder({
     let serpOK = false, hasDataOK = false, brightDataOK = false, tavilyOK = false, exaOK = false, zenserpOK = false;
 
     // Collect per-store offers into arrays (never collapse to [0] early!).
-    const offersByStore = stores.map(() => []);
+    const offersByStore = stores.map(() => []); const totalPricedOffers = () => { const seen = new Set(); for (const list of offersByStore) { for (const o of list) { if (o && validPrice(o.price) && typeof o.sourceUrl === 'string' && o.sourceUrl) { seen.add(normalize(o.store) + '|' + normalize(o.productName) + '|' + o.price.toFixed(2) + '|' + o.sourceUrl.split('?')[0].replace(/\/$/, '').toLowerCase()); } } } return seen.size; }; const needsMoreOffers = (minTotal = 25, minPerStore = 5) => totalPricedOffers() < minTotal || offersByStore.some(list => list.length < minPerStore);
 
     // Fire zero-key / optional direct store adapters in parallel with short timeout.
     const adapterPromises = stores.map(shop =>
@@ -702,7 +702,7 @@ export function createPriceFinder({
       return [...groups.values()];
     };
 
-    if (tavily && !isCoolingDown('tavily') && offersByStore.some(list => list.length === 0)) {
+    if (tavily && !isCoolingDown('tavily') && needsMoreOffers()) {
       try {
         const result = await getTavily(itemKey, async () => {
           try { return { data: await tavilySearch(item, tavily) }; }
@@ -773,7 +773,7 @@ export function createPriceFinder({
       }));
     }
 
-    if (hasData && !isCoolingDown('hasdata') && offersByStore.some(list => list.length < 5)) {
+    if (hasData && !isCoolingDown('hasdata') && needsMoreOffers()) {
       try {
         const result = await (bypassCache
           ? (async () => { try { return { data: await hasDataSearch(item, hasData) }; } catch (error) { return { error }; } })()
@@ -811,7 +811,7 @@ export function createPriceFinder({
       }));
     }
 
-    if (brightData && !isCoolingDown('brightdata') && offersByStore.some(list => list.length < 5)) {
+    if (brightData && !isCoolingDown('brightdata') && needsMoreOffers()) {
       try {
         const bdKey = `${itemKey}|zone:${zone}|shop`;
         const result = await (bypassCache
@@ -826,7 +826,7 @@ export function createPriceFinder({
     }
 
     // 3a) Exa FOURTH (site/domain scoped search for chains < 4)
-    if (exa && !isCoolingDown('exa') && offersByStore.some(list => list.length < 5)) {
+    if (exa && !isCoolingDown('exa') && needsMoreOffers()) {
       await Promise.allSettled(collectByDomain(4).map(async ({ domain, indexes }) => {
         const q = item + ' price';
         const exaKeyStr = itemKey + '|exa-site:' + domain;
@@ -957,7 +957,7 @@ export function createPriceFinder({
     }
 
     // 3c) SerpApi BACKUP ONLY (runs only when stores still have < 5 offers or availabilityOnly)
-    const needSerpBackup = availabilityOnly || offersByStore.some(list => list.length < 5);
+    const needSerpBackup = availabilityOnly || needsMoreOffers();
     if (needSerpBackup && serp && !isCoolingDown('serpapi')) {
       try {
         shopping = await (bypassCache ? serpSearch(item, cleanZip, serp) : getSerp(serpCacheKey, () => serpSearch(item, cleanZip, serp)));
@@ -1199,7 +1199,7 @@ export function createPriceFinder({
     }
 
     // 3d) Zenserp LAST-RESORT BACKUP (concentrated site: search capped at 4 chains + shopping fallback)
-    if (zenserp && !isCoolingDown('zenserp') && offersByStore.some(list => list.length < 5)) {
+    if (zenserp && !isCoolingDown('zenserp') && needsMoreOffers()) {
       await Promise.allSettled(collectByDomain(5).map(async ({ domain, indexes }) => {
         const q = 'site:' + domain + ' ' + item;
         const zsKey = itemKey + '|zs-site:' + domain;
@@ -1223,7 +1223,7 @@ export function createPriceFinder({
       }));
     }
 
-    if (zenserp && !isCoolingDown('zenserp') && offersByStore.some(list => list.length < 5)) {
+    if (zenserp && !isCoolingDown('zenserp') && needsMoreOffers()) {
       try {
         const zsShopKey = itemKey + '|zs-shop';
         const result = await (bypassCache
