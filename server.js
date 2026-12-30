@@ -5,6 +5,7 @@ import { findRecommendationWithFallback } from './ai.js';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { findNutrition } from './nutrition.js';
+import * as priceCache from './priceCache.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const TTL = 6 * 60 * 60 * 1000;
@@ -359,6 +360,49 @@ export function createApp({ lookup = async ({ store, item, zip }) => (await defa
     const prior = batchCache.get(key);
     if (prior && now() - prior.at < prior.ttl) return res.json({ results: prior.results, cached: true });
     if (prior) batchCache.delete(key);
+    if (priceCache.isCacheEnabled()) {
+      const dbOffers = await priceCache.getCachedOffers(clean.item, { locationHint: clean.zip });
+      if (dbOffers.length > 0) {
+        const byStore = new Map();
+        const storeNorm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '').trim();
+        for (const o of dbOffers) {
+          const sk = storeNorm(o.store);
+          if (!sk || !(o.price > 0) || !o.url) continue;
+          if (!byStore.has(sk)) byStore.set(sk, []);
+          byStore.get(sk).push(o);
+        }
+        const matched = clean.stores.map((s) => {
+          const list = byStore.get(storeNorm(s.name)) || [];
+          if (!list.length) return null;
+          list.sort((a, b) => a.price - b.price);
+          const cheapest = list[0];
+          const items = list.slice(0, 36).map((o) => ({
+            productName: o.title || clean.item,
+            price: o.price,
+            currency: o.currency || 'USD',
+            sourceUrl: o.url,
+            imageUrl: null,
+            availability: { online: o.is_online ? 'in_stock' : 'unknown', local: 'unknown' },
+            notes: 'Served from SQL price cache. Check the retailer for current price and availability.'
+          }));
+          return withRangeFields({
+            store: s.name,
+            name: s.name,
+            productName: cheapest.title || clean.item,
+            price: cheapest.price,
+            currency: cheapest.currency || 'USD',
+            sourceUrl: cheapest.url,
+            imageUrl: null,
+            availability: { online: cheapest.is_online ? 'in_stock' : 'unknown', local: 'unknown' },
+            notes: 'Served from SQL price cache. Check the retailer for current price and availability.',
+            items
+          });
+        });
+        if (matched.every(Boolean)) {
+          return res.json({ results: matched, cached: true, cacheHit: true });
+        }
+      }
+    }
     const current = now(), ip = req.ip || 'unknown';
     for (const [client, value] of batchRequests) if (current >= value.reset) batchRequests.delete(client);
     const paceForGroq = !process.env.TAVILY_API_KEY && !process.env.HASDATA_API_KEY && !process.env.BRIGHTDATA_API_KEY && !process.env.EXA_API_KEY && !process.env.SERPAPI_API_KEY && !process.env.ZENSERP_API_KEY;
@@ -383,6 +427,27 @@ export function createApp({ lookup = async ({ store, item, zip }) => (await defa
         const ttl = priced === results.length ? 30 * 60 * 1000 : 60 * 1000;
         batchCache.set(key, { at: now(), ttl, results });
       }
+        if (priceCache.isCacheEnabled()) {
+          const toCache = [];
+          for (const r of results) {
+            const storeName = r?.store || r?.name || '';
+            const items = Array.isArray(r?.items) && r.items.length ? r.items : (r?.price ? [r] : []);
+            for (const it of items) {
+              if (typeof it?.price === 'number' && Number.isFinite(it.price) && it.price > 0) {
+                toCache.push({
+                  store: storeName,
+                  title: it.productName || r?.productName || clean.item,
+                  price: it.price,
+                  currency: it.currency || r?.currency || 'USD',
+                  url: it.sourceUrl || r?.sourceUrl || '',
+                  source: 'live-cascade',
+                  is_online: it.availability?.online === 'in_stock'
+                });
+              }
+            }
+          }
+          if (toCache.length) priceCache.saveOffers(clean.item, toCache, { locationHint: clean.zip, source: 'live-cascade' }).catch(() => {});
+        }
       return res.json({ results, cached: false });
     } catch (error) {
       const code = error?.status === 429 ? 429 : error?.status === 503 ? 503 : 502;
@@ -402,5 +467,6 @@ export function createApp({ lookup = async ({ store, item, zip }) => (await defa
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const port = Number(process.env.PORT) || 3000;
+if (priceCache.isCacheEnabled()) priceCache.initSchema().catch(() => {});
   createApp().listen(port, '0.0.0.0', () => console.log(`Sweet Treat Price Finder listening on port ${port}`));
 }
